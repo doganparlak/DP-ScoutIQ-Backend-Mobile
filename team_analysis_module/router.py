@@ -4,7 +4,7 @@ from api_module.utilities import require_auth
 from api_module.database import get_db
 from sqlalchemy.orm import Session
 from team_pool_module.models import TeamPoolSearchRow
-from team_portfolio_module.portfolio import begin_report, finish_report, get_report, PlayedMatchSnapshot, cached_profile, save_profile, ready_report_for_selection, team_id
+from team_portfolio_module.portfolio import begin_report, finish_report, get_report, PlayedMatchSnapshot, get_report_profile_entry, save_profile, ready_report_for_selection, team_id
 from types import SimpleNamespace
 from uuid import UUID
 from .matches import get_current_team_matches
@@ -31,6 +31,11 @@ from .team_findings import build_findings
 from .report import build_team_report_metrics, build_team_report_player_perspectives, build_team_report_momentum_perspectives, build_team_report_regional_perspective, build_team_report_attack_profile, build_team_report_defense_profile, build_team_report_score_flow_profile, build_team_report_overview
 
 from .fixture_reports import load_fixture_report
+from report_module.snapshot_cache import SnapshotCache
+
+
+# Tactical profile builders only read the saved evidence and prepared metrics.
+_tactical_profile_evidence = SnapshotCache(ttl=300, limit=12, copy_result=False)
 
 
 def _profile_cache_key(kind, paid):
@@ -107,26 +112,27 @@ def report_profile(kind: str, payload: TeamAnalysisIn, user_id=Depends(require_a
     paid = rewarded or user_report_tier(user_id) == 'paid'
     if kind == "opponents" and not paid:
         raise HTTPException(403, "Unlock opponent data to view these sections")
+    profile_key = _profile_cache_key(kind, paid)
+    tactical = kind in {'attack', 'defense'}
     if payload.reportId:
-        saved = get_report(payload.reportId, user_id, db)
-        if saved['teamId'] != payload.teamId or set(saved['fixtureIds']) != set(payload.fixtureIds) or saved['team'].get('leagueId') != payload.leagueId:
+        entry = get_report_profile_entry(db, user_id, payload.reportId, profile_key)
+        if entry['team_id'] != payload.teamId or set(entry['fixture_ids']) != set(payload.fixtureIds) or entry['league_id'] != payload.leagueId:
             raise HTTPException(422, 'Saved report does not match the selected team and matches')
-        base, language = saved['content'], saved['language']
+        if entry['profile'] is not None:
+            return entry['profile']
+        language = entry['language']
+        if not tactical:
+            base = get_report(payload.reportId, user_id, db)['content']
     else:
         base = report_data(payload, user_id, accept_language, True, db)
         language = "tr" if (accept_language or "").lower().startswith("tr") else "en"
-    profile_key = _profile_cache_key(kind, paid)
-    if payload.reportId:
-        cached = cached_profile(db, user_id, payload.reportId, profile_key)
-        if cached is not None:
-            return cached
-    reports = base["reports"]
     if kind == "opponents":
-        result = build_opponent_metrics(reports, payload.teamId)
+        result = build_opponent_metrics(base["reports"], payload.teamId)
         if payload.reportId:
             save_profile(db, user_id, payload.reportId, profile_key, result)
         return result
     if kind == "assessment":
+        reports = base["reports"]
         score_flow = base.get("scoreFlowProfile")
         states = (score_flow or {}).get("states") or []
         if not states or any("matchesToLevel" not in state for state in states):
@@ -144,7 +150,17 @@ def report_profile(kind: str, payload: TeamAnalysisIn, user_id=Depends(require_a
         return result
     builder = build_team_report_attack_profile if kind == "attack" else build_team_report_defense_profile
     try:
-        profile = builder(reports, payload.teamId, language)
+        if payload.reportId:
+            def load_evidence():
+                saved_reports = get_report(payload.reportId, user_id, db)['content']['reports']
+                return saved_reports, engine._team_player_metric_reports(saved_reports)
+
+            reports, prepared = _tactical_profile_evidence.get_or_load(
+                (user_id, payload.reportId, entry['report_ready_at']), load_evidence,
+            )
+        else:
+            reports, prepared = base["reports"], None
+        profile = builder(reports, payload.teamId, language, prepared_player_reports=prepared)
         if not paid:
             for group, flag in (("themes", "hasMoreThemes"), ("players", "hasMorePlayers")):
                 profile[flag] = len(profile.get(group, [])) > 1
@@ -152,5 +168,7 @@ def report_profile(kind: str, payload: TeamAnalysisIn, user_id=Depends(require_a
         if payload.reportId:
             save_profile(db, user_id, payload.reportId, profile_key, profile)
         return profile
+    except HTTPException:
+        raise
     except Exception:
         raise HTTPException(502, "Profile generation failed. Please retry.") from None

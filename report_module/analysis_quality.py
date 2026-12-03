@@ -30,7 +30,7 @@ Respect the task's sentence and word targets; do not pad or truncate prose.
 _PROTECTED = {'id', 'playerId', 'playerIds', 'teamId', 'name', 'player_name',
               'category', 'key', 'role', 'roles', 'unit', 'subject', 'metric',
               'metrics', 'playerMetrics', 'teamMetrics', 'evidence', 'teamEvidence',
-              'url', 'imageUrl', 'formation', 'evidence_metrics', 'metric_categories'}
+              'url', 'imageUrl', 'formation', 'verdict', 'evidence_metrics', 'metric_categories'}
 
 
 class AnalysisCitation(BaseModel):

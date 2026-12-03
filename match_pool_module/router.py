@@ -1,7 +1,7 @@
 from api_module.report_access import rewarded_report_sections_enabled, user_report_tier, report_tier
 from pydantic import BaseModel, Field
 from datetime import date
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import ProgrammingError
@@ -9,7 +9,7 @@ from api_module.database import get_db
 from api_module.utilities import require_auth, get_user_email_by_id
 from team_pool_module.models import MatchAnalysisOptionsIn, MatchAnalysisOptionsOut
 from .models import *
-from .fixtures import get_match_filter_options, resolve_league_id, resolve_team_id, search_fixtures, get_fixture, SportMonksError
+from .fixtures import get_match_filter_options, resolve_league_id, resolve_team_id, search_fixtures, get_fixture, SportMonksError, TeamFixtureRateLimit
 import requests
 import json
 router = APIRouter(tags=["match-pool"])
@@ -635,7 +635,7 @@ def open_saved_pre_match_report(fixture_id: int, language: str = "tr", lazy: boo
 
 
 @router.get("/match-pool/fixtures/{fixture_id}/saved-pre-report")
-def poll_saved_pre_match_report(fixture_id: int, language: str = "tr", lazy: bool = False, user_id=Depends(require_auth), db: Session=Depends(get_db)):
+def poll_saved_pre_match_report(fixture_id: int, language: str = "tr", lazy: bool = False, user_id=Depends(require_auth), db: Session=Depends(get_db), revision: str | None = None):
     from .persistent_pre_reports import schedule, schedule_lazy, public_report, compatible, complete, FOUNDATION_SECTIONS
     if fixture_id <= 0 or language not in {"tr", "en"}:
         raise HTTPException(400, "Invalid fixture or language")
@@ -646,13 +646,14 @@ def poll_saved_pre_match_report(fixture_id: int, language: str = "tr", lazy: boo
     from .persistent_pre_reports import FOUNDATION_SECTIONS
     saved_content = row.get('report_content') or {}
     readable = row['report_status'] == 'ready' and readable_snapshot(saved_content, language, 'mobile_pre_match', FOUNDATION_SECTIONS)
+    known_revision = revision if lazy else None
     if not compatible(saved_content, language) and readable and archived_snapshot(saved_content):
         db.commit()
-        return public_report(row, language)
+        return public_report(row, language, known_revision)
     if not compatible(saved_content,language) and not readable:
         if not _is_not_started_enterprise_fixture(get_fixture(fixture_id) or {}):
             raise HTTPException(409, "A new pre-match report must be created before kickoff")
-    result = public_report(row,language)
+    result = public_report(row, language, known_revision)
     db.commit()
     if lazy:
         content = row.get('report_content') or {}
@@ -711,13 +712,18 @@ def team_options(payload: TeamFixtureOptionsIn, user_id=Depends(require_auth), d
     return team_fixture_options(db, payload.leagueId)
 
 
-@router.post("/match-pool/team-search", response_model=MatchAnalysisSearchOut)
-def team_search(payload: TeamFixtureSearchIn, user_id=Depends(require_auth), db: Session=Depends(get_db)):
+@router.post("/match-pool/team-search", response_model=TeamFixtureSearchOut)
+def team_search(payload: TeamFixtureSearchIn, request: Request, user_id=Depends(require_auth), db: Session=Depends(get_db)):
     from .fixtures import search_team_fixtures
     try:
         return search_team_fixtures(db, payload.leagueId, payload.teamId)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
+    except TeamFixtureRateLimit as exc:
+        tr = request.headers.get("accept-language", "").lower().startswith("tr")
+        message = ("Fikstür sağlayıcısının istek sınırına ulaşıldı. Biraz sonra tekrar deneyin."
+                   if tr else "The fixture provider is rate limiting requests. Please try again shortly.")
+        raise HTTPException(503, message, headers={"Retry-After": str(exc.retry_after)}) from None
     except (SportMonksError, requests.RequestException):
         raise HTTPException(502, "Team fixtures could not be loaded. Please retry.") from None
 

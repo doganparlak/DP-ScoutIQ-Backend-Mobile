@@ -44,7 +44,7 @@ def read_report(favorite_id, user_id):
         row = db.execute(text('SELECT id, fixture_id, report_status, report_content FROM favorite_matches WHERE id=:id AND user_id=:uid AND report_type=\'pre_match\''), {'id':favorite_id,'uid':user_id}).mappings().first()
         return dict(row) if row else None
 
-def public_report(row, language):
+def public_report(row, language, known_revision=None):
     content = row.get('report_content') or {}
     if not compatible(content, language) and not (
         row['report_status'] == 'ready' and readable_snapshot(content, language, 'mobile_pre_match', FOUNDATION_SECTIONS)
@@ -58,7 +58,13 @@ def public_report(row, language):
     with _MUTEX:
         pending = str(row['id']) in _PENDING
     status = 'processing' if pending and row['report_status'] != 'ready' else row['report_status']
-    return {'favoriteId':str(row['id']), 'status':status, 'content':content}
+    # Squad rankings can change while the saved report stays the same.
+    squad = content.get('squad')
+    revision = sha256(digest + json.dumps(squad, ensure_ascii=False, default=str).encode()).hexdigest() if squad else digest.hex()
+    result = {'favoriteId':str(row['id']), 'status':status, 'content':content, 'revision':revision}
+    if known_revision == revision:
+        result.update(content=None, unchanged=True)
+    return result
 
 def _public_snapshot(content):
     content = normalize_report_metrics(sanitize_pre_match_standout_metrics(content))

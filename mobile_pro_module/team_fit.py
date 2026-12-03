@@ -6,6 +6,10 @@ from report_module.metric_validation import pooled_rate_counts
 from report_module.analysis_quality import generate_grounded
 
 from mobile_pro_module.fit_narratives import enforce_fit_word_limit
+from mobile_pro_module.fit_verdict import (
+    CLASSIFICATION_GUIDANCE, FIXED_VERDICT_GUIDANCE, VerdictKey,
+    candidate_competition_profile, competition_verdict, localized_verdict,
+)
 from mobile_pro_module.comparison_insights import DiscoveryAnalysisContext, DISCOVERY_CONTEXT_PROMPT
 import json
 import logging
@@ -69,7 +73,7 @@ class FitInsights(BaseModel):
     recommendation: FitSection
 
 
-def team_fit_insight_model(candidate_stats, team_stats, peers):
+def team_fit_insight_model(candidate_stats, team_stats, peers, *, classify=False):
     section_model = create_model('MobileTeamContextFitSection', __base__=FitSection,
         playerMetrics=(list[Literal[tuple(sorted(candidate_stats))]], Field(min_length=min(4, len(candidate_stats)), max_length=min(4, len(candidate_stats)))),
         teamMetrics=(list[Literal[tuple(sorted(team_stats))]], Field(min_length=min(4, len(team_stats)), max_length=min(4, len(team_stats)))))
@@ -82,7 +86,8 @@ def team_fit_insight_model(candidate_stats, team_stats, peers):
     peer_type = peer_models[0] if len(peer_models) == 1 else Union[tuple(peer_models)] if peer_models else PeerInsight
     return create_model('MobileTeamFitInsights', __base__=FitInsights,
         peers=(list[peer_type], Field(min_length=len(peers), max_length=len(peers))),
-        fit=(section_model, ...), recommendation=(section_model, ...))
+        fit=(section_model, ...), recommendation=(section_model, ...),
+        **({'verdict': (VerdictKey, ...)} if classify else {}))
 
 
 ROLE_NAMES = {
@@ -334,7 +339,7 @@ def get_team_fit(db, payload: TeamFitIn, accept_language):
     # Include current squad members even when they did not appear in the recent window.
     # Restrict fallback metrics and role counts to this team, never previous clubs.
     peer_rows = db.execute(text("""SELECT pc.player_id, pc.player_name, pc.position_counts,
-            pc.match_count, pc.stats,
+            pc.league_id, pc.match_count, pc.stats,
             (SELECT image_url FROM enterprise_player_images image
              WHERE image.player_id = pc.player_id AND image.image_status = 'available'
              LIMIT 1) AS image_url
@@ -386,15 +391,24 @@ def get_team_fit(db, payload: TeamFitIn, accept_language):
         'eligible_positional_peers': [{key: value for key, value in peer.items() if key != 'imageUrl'} for peer in peers],
         'metric_families': {'player': metric_families(candidate_stats), 'team': metric_families(team_stats)},
     }
+    subtype = db.execute(text('SELECT league_sub_type FROM player_comp_data WHERE league_id = :id LIMIT 1'),
+                         {'id': payload.leagueId}).scalar()
+    profile = candidate_competition_profile(db, metadata, payload.leagueId, subtype)
+    verdict_key = competition_verdict(profile, (row for row in peer_rows if row['league_id'] == payload.leagueId),
+                                      metadata.get('player_id'))
+    verdict = localized_verdict(verdict_key, lang) if verdict_key else None
+    evidence['fixed_verdict'] = verdict
     evidence['discovery_context'] = payload.discoveryContext.model_dump() if payload.discoveryContext else None
     stage = 'generation'
     try:
-        output_model = team_fit_insight_model(candidate_stats, team_stats, peers)
-        result = generate_grounded(CHAT_LLM, output_model, [('system', PROMPT + (DISCOVERY_CONTEXT_PROMPT if payload.discoveryContext is not None else '')), ('human', json.dumps(evidence, ensure_ascii=False))], evidence)
+        output_model = team_fit_insight_model(candidate_stats, team_stats, peers, classify=verdict is None)
+        verdict_guidance = FIXED_VERDICT_GUIDANCE if verdict else CLASSIFICATION_GUIDANCE
+        result = generate_grounded(CHAT_LLM, output_model, [('system', PROMPT + verdict_guidance + (DISCOVERY_CONTEXT_PROMPT if payload.discoveryContext is not None else '')), ('human', json.dumps(evidence, ensure_ascii=False))], evidence)
         result = result if isinstance(result, output_model) else output_model.model_validate(result)
         stage = 'evidence_validation'
         response = build_result(result, candidate_stats, team_stats, peers, evidence['player']['name'], evidence['team']['name'])
         insights = response['insights']
+        insights['verdict'] = verdict or localized_verdict(result.verdict, lang)
         narratives = {'overall': insights['overall'], 'fit': insights['fit']['text'],
                       'recommendation': insights['recommendation']['text']}
         narratives.update({f'peer_{index}': peer['text'] for index, peer in enumerate(insights['peers'])})

@@ -229,10 +229,15 @@ def public_content(content):
     return normalize_report_metrics({key: value for key, value in (content or {}).items() if key != '_profiles'})
 
 
-def cached_profile(db, user_id, report_id, key):
-    return execute(db, """SELECT report_content->'_profiles'->:key FROM team_reports
-        WHERE id=:id AND user_id=:user_id AND report_status='ready'""",
-        {'id': str(report_id), 'user_id': user_id, 'key': key}).scalar()
+def get_report_profile_entry(db, user_id, report_id, key):
+    row = execute(db, """SELECT team_id, fixture_ids, team_payload->'leagueId' AS league_id,
+            language, report_ready_at, report_content->'_profiles'->:key AS profile
+        FROM team_reports WHERE id=:id AND user_id=:user_id
+          AND report_status='ready' AND report_content IS NOT NULL""",
+        {'id': str(report_id), 'user_id': user_id, 'key': key}).mappings().first()
+    if row is None:
+        raise HTTPException(404, 'Team report not found')
+    return row
 
 
 def save_profile(db, user_id, report_id, key, content):

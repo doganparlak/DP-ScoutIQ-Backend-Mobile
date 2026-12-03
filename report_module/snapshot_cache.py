@@ -7,27 +7,29 @@ from time import monotonic
 
 
 class SnapshotCache:
-    def __init__(self, ttl, limit):
+    def __init__(self, ttl, limit, *, copy_result=True):
         self.ttl = ttl
         self.limit = limit
         self.entries = OrderedDict()
         self.pending = {}
         self.lock = Lock()
+        self.copy_result = copy_result
 
     def get_or_load(self, key, load, *, cache_if=bool):
         with self.lock:
             saved = self.entries.get(key)
             if saved and monotonic() - saved[0] < self.ttl:
                 self.entries.move_to_end(key)
-                return deepcopy(saved[1])
+                return deepcopy(saved[1]) if self.copy_result else saved[1]
             pending = self.pending.get(key)
             if pending is None:
                 self.pending[key] = future = Future()
         if pending is not None:
-            return deepcopy(pending.result(timeout=180))
+            result = pending.result(timeout=180)
+            return deepcopy(result) if self.copy_result else result
         try:
             result = load()
-            snapshot = deepcopy(result)
+            snapshot = deepcopy(result) if self.copy_result else result
             if cache_if(snapshot):
                 with self.lock:
                     self.entries[key] = (monotonic(), snapshot)

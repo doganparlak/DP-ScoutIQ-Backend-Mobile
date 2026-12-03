@@ -43,3 +43,7 @@ class TeamFixtureOptionsIn(BaseModel):
 class TeamFixtureSearchIn(BaseModel):
     leagueId: int = Field(gt=0)
     teamId: int = Field(gt=0)
+
+
+class TeamFixtureSearchOut(MatchAnalysisSearchOut):
+    stale: bool = False

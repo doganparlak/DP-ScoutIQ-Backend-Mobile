@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 import threading
 import time
@@ -10,7 +11,10 @@ from typing import Any
 
 import requests
 from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+
+from api_module import shared_match_cache
 
 
 SPORTMONKS_BASE_URL = os.getenv(
@@ -20,12 +24,21 @@ MAX_DATE_RANGE_DAYS = 100
 MAX_UPSTREAM_PAGES = 5
 MAX_FIXTURE_RESULTS = 50
 TEAM_DETAILS_CACHE_TTL_SECONDS = 900
+TEAM_FIXTURE_CACHE_TTL_SECONDS = 300
+TEAM_FIXTURE_STALE_SECONDS = 7 * 86400
+_LOG = logging.getLogger(__name__)
 _TEAM_DETAILS_CACHE: dict[int, tuple[float, dict[str, Any]]] = {}
 _TEAM_DETAILS_CACHE_LOCK = threading.Lock()
 
 
 class SportMonksError(RuntimeError):
     pass
+
+
+class TeamFixtureRateLimit(SportMonksError):
+    def __init__(self, retry_after: float):
+        super().__init__("SportMonks fixture rate limit reached")
+        self.retry_after = max(1, int(retry_after + 0.999))
 
 
 def _clean(value: str | None) -> str:
@@ -679,15 +692,63 @@ def search_team_fixtures(db: Session, league_id: int, team_id: int) -> dict[str,
                        {"league": league_id, "team": team_id}).scalar()
     if not valid:
         raise ValueError("Select a team from the selected league")
+    key = ("team-fixtures", league_id, team_id)
+    saved = None
+    try:
+        saved = shared_match_cache.read(key)
+        if saved is not None and saved[1] > 0:
+            return saved[0]
+        with shared_match_cache.refresh_lock(key):
+            saved = shared_match_cache.read(key)
+            if saved is not None and saved[1] > 0:
+                return saved[0]
+            result = _fetch_team_fixtures(league_id, team_id)
+            try:
+                shared_match_cache.write(key, result, TEAM_FIXTURE_CACHE_TTL_SECONDS)
+            except SQLAlchemyError:
+                _LOG.warning("Could not save team fixture snapshot")
+            return result
+    except SQLAlchemyError:
+        _LOG.warning("Could not use team fixture snapshot cache")
+        return _fetch_team_fixtures(league_id, team_id)
+    except (SportMonksError, requests.RequestException, TimeoutError) as exc:
+        if saved is not None and saved[1] >= -TEAM_FIXTURE_STALE_SECONDS:
+            return {**saved[0], "stale": True}
+        if isinstance(exc, TimeoutError):
+            raise SportMonksError("Team fixture refresh is temporarily busy") from None
+        raise
+
+
+def _fetch_team_fixtures(league_id: int, team_id: int) -> dict[str, Any]:
     token = os.getenv("SPORTMONKS_API_KEY")
     if not token:
         raise SportMonksError("ScoutWise data service is not configured")
 
     def fetch(path, **params):
         response = requests.get(f"{SPORTMONKS_BASE_URL}/{path}", params={"api_token": token, **params}, timeout=45)
+        if response.status_code == 429:
+            try:
+                retry_after = float(response.headers.get("Retry-After", "60"))
+                if not 0 < retry_after <= 3600:
+                    retry_after = 60
+            except (TypeError, ValueError):
+                retry_after = 60
+            if path.startswith("fixtures/"):
+                try:
+                    shared_match_cache.defer_provider(retry_after)
+                except SQLAlchemyError:
+                    _LOG.warning("Could not persist fixture provider cooldown")
+            raise TeamFixtureRateLimit(retry_after)
         if response.status_code != 200:
             raise SportMonksError(f"Fixture data request failed (HTTP {response.status_code})")
         return response.json()
+
+    try:
+        cooldown = shared_match_cache.provider_cooldown()
+    except SQLAlchemyError:
+        cooldown = 0
+    if cooldown > 0:
+        raise TeamFixtureRateLimit(cooldown)
 
     league = fetch(f"leagues/{league_id}", include="currentSeason;seasons").get("data") or {}
     season = league.get("currentseason") or league.get("currentSeason")

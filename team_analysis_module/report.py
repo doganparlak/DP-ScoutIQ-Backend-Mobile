@@ -1854,10 +1854,11 @@ def build_team_report_attack_profile(
     lang: str = "en",
     *,
     single_match: bool = False,
+    prepared_player_reports: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     attacking_groups = ("contribution_impact", "shooting", "passing", "expected")
     selected_styles = select_team_styles(reports, team_id, lang, side="attack", single_match=single_match)
-    reports = _team_player_metric_reports(reports)
+    reports = prepared_player_reports if prepared_player_reports is not None else _team_player_metric_reports(reports)
     players: dict[str, dict[str, Any]] = {}
     for report in reports:
         for row in report.get("lineups") or []:
@@ -1956,6 +1957,7 @@ def build_team_report_defense_profile(
     lang: str = "en",
     *,
     single_match: bool = False,
+    prepared_player_reports: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build a selected-match defensive identity without goalkeeper-save evidence."""
     groups = ("defending", "errors_discipline")
@@ -1969,7 +1971,7 @@ def build_team_report_defense_profile(
         return bool(name) and not any(word in str(name).casefold() for word in excluded)
 
     selected_styles = select_team_styles(reports, team_id, lang, side="defence", single_match=single_match)
-    reports = _team_player_metric_reports(reports)
+    reports = prepared_player_reports if prepared_player_reports is not None else _team_player_metric_reports(reports)
     players: dict[str, dict[str, Any]] = {}
     for report in reports:
         for row in report.get("lineups") or []:
