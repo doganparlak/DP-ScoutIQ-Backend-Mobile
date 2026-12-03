@@ -9,6 +9,14 @@ def readable_snapshot(content, language, report_format, foundations):
                     for section in foundations))
 
 
+def saved_report_language(content, requested_language, report_format, preserve_language):
+    """Keep the language of a usable report when the client can display it."""
+    stored = content.get('language')
+    if preserve_language and stored in ('tr', 'en') and readable_snapshot(content, stored, report_format, ('data',)):
+        return stored
+    return requested_language
+
+
 def archived_snapshot(content):
     fixture = (content.get('data') or {}).get('fixture') or {}
     try:

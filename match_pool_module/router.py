@@ -8,6 +8,7 @@ from sqlalchemy.exc import ProgrammingError
 from api_module.database import get_db
 from api_module.utilities import require_auth, get_user_email_by_id
 from team_pool_module.models import MatchAnalysisOptionsIn, MatchAnalysisOptionsOut
+from .saved_report_refresh import saved_report_language
 from .models import *
 from .fixtures import get_match_filter_options, resolve_league_id, resolve_team_id, search_fixtures, get_fixture, SportMonksError, TeamFixtureRateLimit
 import requests
@@ -441,7 +442,7 @@ def post_match_tactical_profile(fixture_id: int, kind: str, teamId: int, languag
 
 
 @router.post("/match-pool/fixtures/{fixture_id}/saved-report")
-def open_saved_post_match_report(fixture_id: int, language: str = "tr", lazy: bool = False, user_id=Depends(require_auth), db: Session=Depends(get_db)):
+def open_saved_post_match_report(fixture_id: int, language: str = "tr", lazy: bool = False, user_id=Depends(require_auth), db: Session=Depends(get_db), preserve_language: bool = False):
     from .persistent_reports import schedule, schedule_lazy, public_report, complete
     if fixture_id <= 0 or language not in {"tr", "en"}:
         raise HTTPException(400, "Invalid fixture or language")
@@ -452,6 +453,7 @@ def open_saved_post_match_report(fixture_id: int, language: str = "tr", lazy: bo
             raise HTTPException(409, "A post-match report requires a completed match")
         saved = _save_match(EnterpriseFavoriteMatchIn(fixture=fixture, reportType='post_match'),user_id,db)
         row = db.execute(text("SELECT id, fixture_id, report_status, report_content FROM favorite_matches WHERE id=:id AND user_id=:uid"), {'id':saved.favoriteId,'uid':user_id}).mappings().one()
+    language = saved_report_language(row.get('report_content') or {}, language, 'mobile_post_match', preserve_language)
     result = public_report(row,language)
     db.commit()
     if lazy:
@@ -464,13 +466,14 @@ def open_saved_post_match_report(fixture_id: int, language: str = "tr", lazy: bo
 
 
 @router.get("/match-pool/fixtures/{fixture_id}/saved-report")
-def poll_saved_post_match_report(fixture_id: int, language: str = "tr", lazy: bool = False, user_id=Depends(require_auth), db: Session=Depends(get_db)):
+def poll_saved_post_match_report(fixture_id: int, language: str = "tr", lazy: bool = False, user_id=Depends(require_auth), db: Session=Depends(get_db), preserve_language: bool = False):
     from .persistent_reports import schedule, schedule_lazy, public_report, compatible, complete
     if fixture_id <= 0 or language not in {"tr", "en"}:
         raise HTTPException(400, "Invalid fixture or language")
     row = db.execute(text("SELECT id, fixture_id, report_status, report_content FROM favorite_matches WHERE user_id=:uid AND fixture_id=:fid AND report_type='post_match'"), {'uid':user_id,'fid':fixture_id}).mappings().first()
     if not row:
         raise HTTPException(404, "Saved report not found")
+    language = saved_report_language(row.get('report_content') or {}, language, 'mobile_post_match', preserve_language)
     result = public_report(row,language)
     db.commit()
     if lazy:
@@ -484,7 +487,7 @@ def poll_saved_post_match_report(fixture_id: int, language: str = "tr", lazy: bo
 
 
 @router.post("/match-pool/fixtures/{fixture_id}/saved-report/sections/{section}")
-def ensure_saved_post_match_section(fixture_id: int, section: str, language: str = "tr", user_id=Depends(require_auth), db: Session=Depends(get_db), rewarded: bool = False):
+def ensure_saved_post_match_section(fixture_id: int, section: str, language: str = "tr", user_id=Depends(require_auth), db: Session=Depends(get_db), rewarded: bool = False, preserve_language: bool = False):
     if rewarded and not rewarded_report_sections_enabled():
         raise HTTPException(403, "Rewarded reports are disabled")
     from .persistent_reports import schedule_lazy, public_report, compatible, section_ready, AI_SECTIONS
@@ -494,6 +497,7 @@ def ensure_saved_post_match_section(fixture_id: int, section: str, language: str
     if not row:
         raise HTTPException(404,"Saved report not found")
     content = dict(row.get('report_content') or {})
+    language = saved_report_language(content, language, 'mobile_post_match', preserve_language)
     tier = 'paid' if rewarded else report_tier(db, user_id)
     if compatible(content,language) and not section_ready(content,section,tier):
         sections = dict(content.get('sections') or {});sections[section]={**sections.get(section, {}), 'status':'processing'};content['sections']=sections
@@ -600,7 +604,7 @@ def pre_match_team_analysis(fixture_id: int, language: str = 'tr', user_id=Depen
     return _pre_match_team_analysis(usages,teams,language,include_locked=user_report_tier(user_id) == 'paid')
 
 @router.post("/match-pool/fixtures/{fixture_id}/saved-pre-report")
-def open_saved_pre_match_report(fixture_id: int, language: str = "tr", lazy: bool = False, user_id=Depends(require_auth), db: Session=Depends(get_db)):
+def open_saved_pre_match_report(fixture_id: int, language: str = "tr", lazy: bool = False, user_id=Depends(require_auth), db: Session=Depends(get_db), preserve_language: bool = False):
     from .persistent_pre_reports import schedule, schedule_lazy, public_report, complete
     if fixture_id <= 0 or language not in {"tr", "en"}:
         raise HTTPException(400, "Invalid fixture or language")
@@ -615,6 +619,7 @@ def open_saved_pre_match_report(fixture_id: int, language: str = "tr", lazy: boo
     from .saved_report_refresh import readable_snapshot, archived_snapshot
     from .persistent_pre_reports import FOUNDATION_SECTIONS
     saved_content = row.get('report_content') or {}
+    language = saved_report_language(saved_content, language, 'mobile_pre_match', preserve_language)
     readable = row['report_status'] == 'ready' and readable_snapshot(saved_content, language, 'mobile_pre_match', FOUNDATION_SECTIONS)
     if not compatible(saved_content, language) and readable and archived_snapshot(saved_content):
         db.commit()
@@ -635,7 +640,7 @@ def open_saved_pre_match_report(fixture_id: int, language: str = "tr", lazy: boo
 
 
 @router.get("/match-pool/fixtures/{fixture_id}/saved-pre-report")
-def poll_saved_pre_match_report(fixture_id: int, language: str = "tr", lazy: bool = False, user_id=Depends(require_auth), db: Session=Depends(get_db), revision: str | None = None):
+def poll_saved_pre_match_report(fixture_id: int, language: str = "tr", lazy: bool = False, user_id=Depends(require_auth), db: Session=Depends(get_db), revision: str | None = None, preserve_language: bool = False):
     from .persistent_pre_reports import schedule, schedule_lazy, public_report, compatible, complete, FOUNDATION_SECTIONS
     if fixture_id <= 0 or language not in {"tr", "en"}:
         raise HTTPException(400, "Invalid fixture or language")
@@ -645,6 +650,7 @@ def poll_saved_pre_match_report(fixture_id: int, language: str = "tr", lazy: boo
     from .saved_report_refresh import readable_snapshot, archived_snapshot
     from .persistent_pre_reports import FOUNDATION_SECTIONS
     saved_content = row.get('report_content') or {}
+    language = saved_report_language(saved_content, language, 'mobile_pre_match', preserve_language)
     readable = row['report_status'] == 'ready' and readable_snapshot(saved_content, language, 'mobile_pre_match', FOUNDATION_SECTIONS)
     known_revision = revision if lazy else None
     if not compatible(saved_content, language) and readable and archived_snapshot(saved_content):
@@ -687,7 +693,7 @@ def saved_pre_match_opponent_comparison(fixture_id: int, user_id=Depends(require
 
 
 @router.post("/match-pool/fixtures/{fixture_id}/saved-pre-report/sections/{section}")
-def ensure_saved_pre_match_section(fixture_id: int, section: str, language: str = "tr", user_id=Depends(require_auth), db: Session=Depends(get_db), rewarded: bool = False):
+def ensure_saved_pre_match_section(fixture_id: int, section: str, language: str = "tr", user_id=Depends(require_auth), db: Session=Depends(get_db), rewarded: bool = False, preserve_language: bool = False):
     if rewarded and not rewarded_report_sections_enabled():
         raise HTTPException(403, "Rewarded reports are disabled")
     from .persistent_pre_reports import schedule_lazy, public_report, compatible, AI_SECTIONS, section_ready
@@ -697,6 +703,7 @@ def ensure_saved_pre_match_section(fixture_id: int, section: str, language: str 
     if not row:
         raise HTTPException(404,"Saved report not found")
     content = dict(row.get('report_content') or {})
+    language = saved_report_language(content, language, 'mobile_pre_match', preserve_language)
     tier = 'paid' if rewarded else report_tier(db, user_id)
     if compatible(content,language) and not section_ready(content,section,tier):
         sections = dict(content.get('sections') or {});sections[section]={**sections.get(section, {}), 'status':'processing'};content['sections']=sections
