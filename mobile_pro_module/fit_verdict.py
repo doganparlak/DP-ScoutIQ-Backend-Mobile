@@ -57,13 +57,15 @@ CANONICAL = {metric_key(name): name for name in METRICS | {'Minutes Played'}}
 CANONICAL.update({metric_key(alias): name for name, aliases in ALIASES.items() for alias in aliases})
 
 
-def weighted_percentile_verdict(values, peers, roles):
+def weighted_percentile_verdict(values, peers, roles, *, minimum_peers=1):
     distributions = defaultdict(list)
     for peer in peers:
         for metric, value in peer.items():
             if metric in values:
                 distributions[metric].append(value)
 
+    distributions = {metric: population for metric, population in distributions.items()
+                     if len(population) >= minimum_peers}
     weights = feature_weights(values, distributions, roles)
     full_profile = dict.fromkeys(METRICS, 1)
     full_weights = feature_weights(full_profile, full_profile, roles)
@@ -107,11 +109,11 @@ def competition_profile(rows):
     return profile
 
 
-def scoring_metrics(profile):
+def scoring_metrics(profile, *, fixed_unit_metrics=()):
     canonical = {CANONICAL[metric_key(key)]: value for key, value in profile.items()
                  if metric_key(key) in CANONICAL}
     canonical['match_count'] = profile['match_count']
-    return player_metrics(canonical)
+    return player_metrics(canonical, fixed_unit_metrics=fixed_unit_metrics)
 
 
 def candidate_competition_profile(db, metadata, league_id, subtype):
@@ -141,11 +143,11 @@ def candidate_competition_profile(db, metadata, league_id, subtype):
     return competition_profile(records)
 
 
-def competition_verdict(candidate, peer_rows, player_id):
+def competition_verdict(candidate, peer_rows, player_id, *, minimum_peers=1, fixed_unit_metrics=()):
     if not candidate:
         return None
     roles = eligible_roles(candidate)
-    metrics = scoring_metrics(candidate)
+    metrics = scoring_metrics(candidate, fixed_unit_metrics=fixed_unit_metrics)
     if not roles or not metrics:
         return None
 
@@ -159,7 +161,7 @@ def competition_verdict(candidate, peer_rows, player_id):
     for records in records_by_player.values():
         profile = competition_profile(records)
         if role_groups.intersection(ROLE_GROUP.get(role, role) for role in eligible_roles(profile)):
-            values = scoring_metrics(profile)
+            values = scoring_metrics(profile, fixed_unit_metrics=fixed_unit_metrics)
             if values:
                 peers.append(values)
-    return weighted_percentile_verdict(metrics, peers, roles)
+    return weighted_percentile_verdict(metrics, peers, roles, minimum_peers=minimum_peers)

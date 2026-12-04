@@ -185,9 +185,17 @@ def assess_league(db, payload, language):
     if not categories:
         raise HTTPException(422, 'Comparable league metrics unavailable')
     result = league_fit_insights(db, LeagueFitInsightsIn(**payload.model_dump(), categories=categories), language, context=context)
-    return {**result, 'league': context['league'], 'roles': context['roles']}
+    return {**result, 'league': context['league'], 'roles': context['roles'], 'shootingPerformanceBasis': 'coveredAverage'}
 
 
 @router.post('/league-fit')
 def league(payload: LeagueRequest, user_id: int = Depends(require_auth), db: Session = Depends(get_db), accept_language: str | None = Header(default=None)):
-    return credited(db, user_id, 'league-fit', payload, lambda: assess_league(db, payload, accept_language), language=accept_language)
+    def refresh_legacy_result(result):
+        if result.get('shootingPerformanceBasis') == 'coveredAverage':
+            return result
+        return assess_league(db, payload, accept_language)
+
+    return credited(
+        db, user_id, 'league-fit', payload, lambda: assess_league(db, payload, accept_language),
+        language=accept_language, complete_cached=refresh_legacy_result,
+    )

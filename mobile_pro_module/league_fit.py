@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from report_module.analysis_quality import generate_grounded
+from report_module.percentiles import MIN_PEERS
+from mobile_pro_module.league_metrics import COVERED_AVERAGE_METRICS
 from mobile_pro_module.fit_narratives import enforce_fit_word_limit
 from mobile_pro_module.fit_verdict import (
     FIXED_VERDICT_GUIDANCE, candidate_competition_profile, competition_verdict, localized_verdict,
@@ -81,7 +83,10 @@ def league_fit_data(db, payload):
             SELECT player_id, match_count, stats, position_counts
             FROM player_comp_data WHERE league_id = :league AND player_id <> :player
         """), {'league': payload.leagueId, 'player': metadata['player_id']}).mappings()
-        verdict_key = competition_verdict(profile, peers, metadata['player_id'])
+        verdict_key = competition_verdict(
+            profile, peers, metadata['player_id'],
+            minimum_peers=MIN_PEERS, fixed_unit_metrics=COVERED_AVERAGE_METRICS,
+        )
     return {'league': row, 'roles': list(roles), 'playerName': metadata.get('player_name') or metadata.get('name'),
             'verdict_key': verdict_key}
 
@@ -91,7 +96,7 @@ Provide a qualitative assessment only. Do not assign a numeric fit score, rating
 In EVERY narrative section, interpret the strongest relevant evidence actually supplied and explain concrete football contributions, role suitability and practical usage. Do not discuss missing measurements or say that data cannot confirm, validate, demonstrate or support an interpretation. Never use phrases such as "mevcut veriler doğrulamıyor", "mevcut oyuncu verisi ... doğrulamıyor", "veri yetersiz", "limited context" or equivalent data-availability caveats in any language. If a quality is unmeasured, omit that claim and focus on a measured contribution instead; never turn absent data into a weakness, a lesser squad role or a negative verdict. Preserve genuine measured disadvantages and explain their practical adjustment constructively. This is not a request for unconditional praise: never invent strengths, conceal measured weaknesses or guarantee fit. Keep all existing section length limits.
 Write overall in two concise sentences at most 25 words explaining the decisive strengths, weaknesses and role alignment. Write recommendation as ONE cohesive adaptation-and-usage recommendation in two concise sentences, at most 25 words: connect the clearest advantage to suitable responsibilities, then name the main adjustment and an evidence-led improvement priority. Do not produce a separate adaptation section. Avoid repeated conclusions and generic data caveats.
 For EVERY supplied category write two concise sentences (at most 25 words) explaining where the candidate is ahead, behind or similar to the league average and what that means for playing style. Do not invent a weakness when all evidence is favorable or a strength when all is unfavorable. Select EXACTLY four distinct relevant metric keys, or ALL available if fewer than four. Use different aspects within each category where possible. Every specific claim must be supported by the selected metrics.
-The supplied numbers use the exact Matchup Center normalization. Counts are per 90; percentages and ratings retain their scale. Match Count and Minutes Played are sample context, not competitive advantages. lowerIsBetter=true means lower is preferable. Higher activity is not automatically better quality.
+The supplied numbers use the exact Matchup Center normalization. Counts are per 90; percentages and ratings retain their scale. Shooting Performance is averaged per measured match. Match Count and Minutes Played are sample context, not competitive advantages. lowerIsBetter=true means lower is preferable. Higher activity is not automatically better quality.
 No raw numbers in prose: the application displays a comparison table. No invented speed, dominant foot, mentality, tactical system, league-strength hierarchy, goals or guaranteed success. Do not confuse average values with a total or compare the candidate to all players indiscriminately.
 Use ONLY the provided metric keys in the structured response, never translate keys. If fewer than four metrics exist, do not invent missing metrics.'''
 

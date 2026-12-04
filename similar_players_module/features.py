@@ -130,7 +130,7 @@ class DiscoveryFilters(BaseModel):
         return self
 
 
-def player_metrics(metadata, include_context=False):
+def player_metrics(metadata, include_context=False, *, fixed_unit_metrics=()):
     minutes = number(metadata.get('Minutes Played'))
     matches = number(metadata.get('match_count'))
     # Stored player_data action metrics and minutes are per-match averages.
@@ -144,7 +144,7 @@ def player_metrics(metadata, include_context=False):
         if value is None:
             value=next((number(metadata.get(alias)) for alias in ALIASES.get(metric,[]) if number(metadata.get(alias)) is not None),None)
         if value is not None:
-            result[metric]=value if '%' in metric else value*90/minutes
+            result[metric] = value if '%' in metric or metric in fixed_unit_metrics else value * 90 / minutes
     return result
 
 
