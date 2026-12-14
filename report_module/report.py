@@ -603,7 +603,7 @@ def build_report_foundation(
         "version": version,
         "player_identity": identity,
         "player_card": player_card,
-        "metrics_docs": sanitize_scouting_documents(sanitize_percentages(docs)),
+        "metrics_docs": docs,
         "report_text": "",
         "sections": {
             "data": {"status": "ready"},
