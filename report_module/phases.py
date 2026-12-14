@@ -1,6 +1,6 @@
 """Enterprise match-phase taxonomy and scoring, exposed as report distributions.
 
-Use the Enterprise metric scoring rules with the existing mobile role names.
+Use the Enterprise role definitions and metric scoring rules.
 Distributions are computed without model interpretation.
 """
 from __future__ import annotations
@@ -23,23 +23,75 @@ OUTFIELD_PHASES = ["Build-up", "Progression", "Final Third", "High Block", "Mid 
 
 GOALKEEPER_PHASES = ["Build-up", "Low Block"]
 
+SECOND_BALL_COLLECTOR = {
+    "name": "Second-Ball Collector",
+    "description": "Ön alan baskısının arkasındaki seken topları kazanır.",
+    "metrics": ["Ball Recovery", "Aerials Won", "Duels Won", "Touches"],
+}
+HIGH_BLOCK_PASSING_LANE_BLOCKER = {
+    "name": "High-Block Passing-Lane Blocker",
+    "description": "Ön alan presinde rakibin merkezden çıkış paslarını kapatır.",
+    "metrics": ["Interceptions", "Ball Recovery", "Tackles Won"],
+}
+WIDE_HIGH_BLOCK_PASSING_LANE_BLOCKER = {
+    "name": "Wide Passing-Lane Blocker",
+    "description": "Rakibin bek ve kanat arasındaki pas bağlantısını sınırlar.",
+    "metrics": ["Interceptions", "Ball Recovery", "Touches", "Tackles Won"],
+}
+LOW_BLOCK_PASSING_LANE_BLOCKER = {
+    "name": "Low-Block Passing-Lane Blocker",
+    "description": "Ceza sahası önünde rakibin içeriye oynayabileceği pas kanallarını kapatır.",
+    "metrics": ["Interceptions", "Clearances", "Ball Recovery", "Dribbled Past"],
+}
+LOW_BLOCK_PRESSER = {
+    "name": "Low-Block Presser",
+    "description": "Alçak blok düzenini koruyarak ceza sahası önünde topu alan rakibe baskı yapar.",
+    "metrics": ["Tackles Won", "Dribbled Past", "Tackles", "Fouls", "Clearances"],
+}
+COUNTER_INITIATOR = {
+    "name": "Counter Initiator",
+    "description": "Top kazanıldığında ilk yaratıcı pası veya driplingi yapar.",
+    "metrics": ["Accurate Passes (%)", "Key Passes", "Through Balls Won", "Successful Dribbles", "Fouls Drawn", "Turn Over"],
+}
+BUILD_UP_BALL_CARRIER = {
+    "name": "Central Ball Carrier",
+    "description": "Dripling ile topu birinci bölgeden ikinci bölgeye taşır.",
+    "metrics": ["Dribble Attempts", "Successful Dribbles", "Dribble Accuracy (%)", "Dispossessed", "Fouls Drawn", "Possession Lost"],
+}
+PROGRESSION_BALL_CARRIER = {
+    "name": "Central Ball Carrier in Progression",
+    "description": "Top sürerek rakip orta saha hattını geçer.",
+    "metrics": ["Successful Dribbles", "Dribble Accuracy (%)", "Fouls Drawn", "Dispossessed", "Possession Lost"],
+}
+COMBINATION_MIDFIELDER = {
+    "name": "Combination Midfielder",
+    "description": "Yakın takım arkadaşlarıyla kısa pas bağlantıları kurarak topun merkezden ilerlemesine yardım eder.",
+    "metrics": ["Passes", "Accurate Passes (%)", "Touches", "Possession Lost"],
+}
+GOAL_CONTRIBUTOR = {
+    "name": "Goal Contributor",
+    "description": "Son üçte birde gol ve asistle doğrudan skor katkısı verir.",
+    "metrics": ["Goals", "Assists"],
+    "combined_metric_max": 0.7,
+}
+CENTRAL_MID_BLOCK_PRESSER = {
+    "name": "Central Mid-Block Presser",
+    "description": "Orta blokta merkezde topu alan rakibe baskı yapar.",
+    "metrics": ["Tackles", "Tackles Won", "Total Duels", "Duels Won", "Fouls"],
+}
+BOX_ARRIVING_MIDFIELDER = {
+    "name": "Box-Arriving Midfielder",
+    "description": "İkinci dalga koşularıyla gol pozisyonuna girer.",
+    "metrics": ["Goals", "Goal Conversion (%)", "Fouls Drawn", "Expected Goals", "Shot Quality (%)"],
+}
 PHASE_ROLE_TAXONOMY: Dict[str, Dict[str, List[Dict[str, Any]]]] = {
     "GK": {
         "Build-up": [
             {
-                "name": "Safe-Passing Goalkeeper",
-                "description": "Savunmadan çıkışta düşük riskli pasları tercih eder; stoperler ve beklerle kısa pas bağlantısı kurarak takımın topa sahip olmasını sürdürür.",
-                "metrics": [
-                    "Passes",
-                    "Accurate Passes",
-                    "Accurate Passes (%)",
-                    "Touches",
-                    "Backward Passes",
-                    "Possession Lost",
-                    "Turn Over",
-                    "Error Lead To Shot",
-                    "Error Lead To Goal",
-                ],
+                "name": "Traditional Goalkeeper",
+                "description": "Geriden oyun kurulumuna sınırlı katılır ve ayağına gelen toplarda basit pasları tercih eder.",
+                "metrics": ["Passes", "Touches"],
+                "lower_is_better": True,
             },
             {
                 "name": "Long-Distribution Goalkeeper",
@@ -54,8 +106,8 @@ PHASE_ROLE_TAXONOMY: Dict[str, Dict[str, List[Dict[str, Any]]]] = {
         ],
         "Low Block": [
             {
-                "name": "Line Goalkeeper",
-                "description": "Kaleye yakın pozisyon alarak ceza sahası içindeki şutlara karşı kaleyi korur; önceliği savunma arkasına çıkmak yerine çizgi üzerindeki tehditleri karşılamaktır.",
+                "name": "Shot-Stopping Goalkeeper",
+                "description": "Kaleye yakın konumlanır ve özellikle ceza sahası içinden gelen şutları kurtarır.",
                 "metrics": ["Saves", "Saves Insidebox", "Goals Conceded", "Error Lead To Goal", "Error Lead To Shot"],
             },
             {
@@ -112,7 +164,7 @@ PHASE_ROLE_TAXONOMY: Dict[str, Dict[str, List[Dict[str, Any]]]] = {
         "Mid Block": [
             {"name": "Holding-Midfield Blocker", "description": "Rakibin stoper ile ön libero arasındaki pas bağlantısını kapatır.", "metrics": ["Interceptions", "Dribbled Past", "Ball Recovery", "Duels Won"]},
             {"name": "Transition Threat", "description": "Takım topu kazandığında hızlı hücum için ileri pozisyonunu korur.", "metrics": ["Offsides", "Shots Total", "Fouls Drawn", "Touches", "Dispossessed", "Possession Lost"]},
-            {"name": "Physical Front-Line Defender", "description": "Merkezde fiziksel mücadeleyle rakibin rahat ilerlemesini engeller.", "metrics": ["Total Duels", "Duels Won", "Duels Won (%)", "Aerials Won", "Fouls", "Fouls Drawn"]},
+            {"name": "Forward Mid-Block Presser", "description": "Orta blokta öne çıkarak rakibin topla merkezden ilerlemesini zorlaştırır.", "metrics": ["Tackles", "Tackles Won", "Interceptions", "Ball Recovery", "Fouls"]},
         ],
         "Low Block": [
             {"name": "Counter-Outlet Forward", "description": "Takım savunmadan çıktığında ilk hedef oyuncu olur.", "metrics": ["Aerials Won", "Duels Won", "Fouls Drawn", "Accurate Passes (%)", "Possession Lost", "Touches"]},
@@ -127,7 +179,7 @@ PHASE_ROLE_TAXONOMY: Dict[str, Dict[str, List[Dict[str, Any]]]] = {
         ],
         "Progression": [
             {"name": "One-v-One Winger", "description": "Rakip oyuncuları dripling ile geçerek savunma dengesini bozar.", "metrics": ["Dribble Attempts", "Successful Dribbles", "Dribble Accuracy (%)", "Fouls Drawn", "Dispossessed", "Possession Lost"]},
-            {"name": "Progressive Winger", "description": "Topu pas veya dripling yoluyla final bölgesine taşır.", "metrics": ["Passes In Final Third", "Successful Dribbles", "Accurate Passes", "Accurate Passes (%)", "Touches", "Possession Lost"]},
+            {"name": "Wide Line-Breaking Passer", "description": "İleri paslarla rakip orta saha hattını aşarak topu son üçte bire taşır.", "metrics": ["Passes In Final Third", "Accurate Passes (%)", "Through Balls Won"]},
             {"name": "Combination Winger", "description": "Bek, orta saha ve hücum oyuncularıyla kısa pas bağlantıları kurar.", "metrics": ["Passes", "Accurate Passes", "Accurate Passes (%)", "Key Passes", "Through Balls", "Through Balls Won", "Assists"]},
         ],
         "Final Third": [
@@ -137,17 +189,17 @@ PHASE_ROLE_TAXONOMY: Dict[str, Dict[str, List[Dict[str, Any]]]] = {
         ],
         "High Block": [
             {"name": "Full-Back Presser", "description": "Rakip beke doğrudan baskı uygular.", "metrics": ["Tackles", "Tackles Won", "Tackles Won (%)", "Interceptions", "Ball Recovery", "Fouls"]},
-            {"name": "Wide Passing-Lane Blocker", "description": "Rakibin bek ve kanat arasındaki pas bağlantısını sınırlar.", "metrics": ["Interceptions", "Ball Recovery", "Touches", "Tackles Won"]},
-            {"name": "High Ball-Winning Winger", "description": "Rakip yarı sahada top kazanıp hızlı hücum üretir.", "metrics": ["Ball Recovery", "Interceptions", "Key Passes", "Assists", "Shots Total", "Big Chances Created"]},
+            WIDE_HIGH_BLOCK_PASSING_LANE_BLOCKER,
+            SECOND_BALL_COLLECTOR,
         ],
         "Mid Block": [
-            {"name": "Tracking Winger", "description": "Rakip bek ve kanat koşularını takip ederek orta blok bütünlüğünü korur.", "metrics": ["Tackles", "Interceptions", "Ball Recovery", "Total Duels", "Duels Won", "Dribbled Past", "Clearances"]},
-            {"name": "Channel Defender", "description": "Kanat koridorunu kapatıp rakibin çizgiden ilerlemesini sınırlar.", "metrics": ["Tackles Won", "Interceptions", "Blocked Shots", "Clearances", "Dribbled Past", "Ball Recovery"]},
+            {"name": "Wide Mid-Block Presser", "description": "Orta blokta kanatta topu alan rakibe baskı yapar.", "metrics": ["Tackles", "Tackles Won", "Total Duels", "Duels Won", "Fouls"]},
+            {"name": "Wide Mid-Block Passing-Lane Blocker", "description": "Orta blokta rakibin kanada ve kanattan merkeze oynadığı pas yollarını kapatır.", "metrics": ["Interceptions", "Ball Recovery"]},
             {"name": "Transition Winger", "description": "Top kazanıldığında hızlı şekilde hücuma çıkar.", "metrics": ["Dribble Attempts", "Successful Dribbles", "Passes In Final Third", "Key Passes", "Fouls Drawn", "Possession Lost"]},
         ],
         "Low Block": [
             {"name": "Full-Back Supporter", "description": "Kendi bekine ikili savunmada destek verir.", "metrics": ["Tackles", "Tackles Won", "Interceptions", "Total Duels", "Duels Won", "Dribbled Past"]},
-            {"name": "Back-Post Defender", "description": "Ters kanattan gelen ortalarda arka direği savunur.", "metrics": ["Aerials", "Aerials Won", "Clearances", "Blocked Shots", "Ball Recovery"]},
+            {"name": "Box Support Winger", "description": "Ceza sahasına geri dönerek ortaların, şutların ve ikinci topların savunulmasına destek verir.", "metrics": ["Aerials Won", "Aerials Won (%)", "Clearances", "Blocked Shots", "Ball Recovery"]},
             {"name": "Counter Carrier", "description": "Top kazanıldığında dripling veya ileri pasla kontrayı başlatır.", "metrics": ["Successful Dribbles", "Dribble Accuracy (%)", "Accurate Passes (%)", "Passes In Final Third", "Fouls Drawn", "Dispossessed"]},
         ],
     },
@@ -158,18 +210,18 @@ PHASE_ROLE_TAXONOMY: Dict[str, Dict[str, List[Dict[str, Any]]]] = {
         ],
         "Progression": [
             {"name": "Between-Lines Playmaker", "description": "Rakip orta saha ve savunma hattı arasında top alır.", "metrics": ["Touches", "Passes In Final Third", "Key Passes", "Fouls Drawn", "Dispossessed", "Accurate Passes (%)"]},
-            {"name": "Through-Ball Specialist", "description": "Savunma arkasına ve dar kanallara etkili paslar verir.", "metrics": ["Through Balls", "Through Balls Won", "Key Passes", "Big Chances Created", "Assists", "Assist Efficiency (%)"]},
+            {"name": "Depth Runner", "description": "Rakip orta saha hattının arkasına topsuz koşuyla pas seçeneği oluşturur; katkısı doğrudan koşu verisi yerine hücum sinyalleriyle tahmin edilir.", "metrics": ["Expected Goals", "Fouls Drawn", "Shots On Target"]},
             {"name": "Central Dribbler", "description": "Top sürerek rakip orta saha hattını aşar.", "metrics": ["Dribble Attempts", "Successful Dribbles", "Dribble Accuracy (%)", "Fouls Drawn", "Dispossessed", "Possession Lost"]},
         ],
         "Final Third": [
             {"name": "Final-Pass Creator", "description": "Kilit pas ve asist üretimiyle hücumu tamamlar.", "metrics": ["Assists", "Key Passes", "Big Chances Created", "Assist Efficiency (%)", "Through Balls Won", "Passes In Final Third"]},
-            {"name": "Second Forward", "description": "Ceza sahasına koşular yaparak gol tehdidi oluşturur.", "metrics": ["Goals", "Goal Conversion (%)", "Fouls Drawn", "Expected Goals", "Shot Quality (%)"]},
+            {**BOX_ARRIVING_MIDFIELDER, "name": "Second Forward"},
             {"name": "Shooting Threat", "description": "Ceza sahası çevresinden düzenli şut üretir.", "metrics": ["Shots Total", "Shots On Target (%)", "Shooting Performance"]},
         ],
         "High Block": [
             {"name": "Pivot-and-Center-Back Presser", "description": "Rakip ön libero veya stoperlere baskı yaparak merkezden oyun kurmayı bozar.", "metrics": ["Interceptions", "Tackles", "Tackles Won", "Ball Recovery", "Fouls", "Total Duels"]},
-            {"name": "Second-Ball Collector", "description": "Ön alan baskısının arkasındaki seken topları kazanır.", "metrics": ["Ball Recovery", "Aerials Won", "Duels Won", "Touches"]},
-            {"name": "Ball-Winning Creator", "description": "Önde kazanılan toplardan hızlı şekilde fırsat yaratır.", "metrics": ["Key Passes", "Big Chances Created", "Assists", "Shots Total", "Goals", "Ball Recovery"]},
+            SECOND_BALL_COLLECTOR,
+            HIGH_BLOCK_PASSING_LANE_BLOCKER,
         ],
         "Mid Block": [
             {"name": "Central Passing-Lane Blocker", "description": "Rakibin merkezden hat kıran paslarını sınırlar.", "metrics": ["Interceptions", "Ball Recovery", "Touches", "Total Duels", "Duels Won"]},
@@ -177,121 +229,120 @@ PHASE_ROLE_TAXONOMY: Dict[str, Dict[str, List[Dict[str, Any]]]] = {
             {"name": "Transition Playmaker", "description": "Top kazanıldığında hücumcuları hızlı şekilde oyuna sokar.", "metrics": ["Key Passes", "Through Balls", "Through Balls Won", "Passes In Final Third", "Assists"]},
         ],
         "Low Block": [
-            {"name": "Box-Edge Defender", "description": "Merkezde şut ve ara pas alanlarını kapatır.", "metrics": ["Interceptions", "Tackles", "Blocked Shots", "Ball Recovery", "Total Duels"]},
-            {"name": "Second-Ball Playmaker", "description": "Savunmadan uzaklaştırılan topları kazanıp oyunu yeniden başlatır.", "metrics": ["Ball Recovery", "Interceptions", "Touches", "Duels Won", "Accurate Passes (%)", "Possession Lost"]},
-            {"name": "Counter Initiator", "description": "Top kazanıldığında ilk yaratıcı pası veya driplingi yapar.", "metrics": ["Accurate Passes (%)", "Key Passes", "Through Balls Won", "Successful Dribbles", "Fouls Drawn", "Turn Over"]},
+            LOW_BLOCK_PASSING_LANE_BLOCKER,
+            LOW_BLOCK_PRESSER,
+            COUNTER_INITIATOR,
         ],
     },
     "CM": {
         "Build-up": [
             {"name": "First-Pass Player", "description": "Stoperlerden top alarak takımın oyun kurulumunu başlatır.", "metrics": ["Touches", "Passes", "Accurate Passes", "Accurate Passes (%)", "Backward Passes", "Possession Lost"]},
             {"name": "Press-Breaking Passer", "description": "Baskı hattının arkasına pas atarak oyunu ilerletir.", "metrics": ["Accurate Passes", "Accurate Passes (%)", "Long Balls", "Long Balls Won", "Through Balls Won", "Turn Over"]},
-            {"name": "Central Ball Carrier", "description": "Dripling ile topu birinci bölgeden ikinci bölgeye taşır.", "metrics": ["Dribble Attempts", "Successful Dribbles", "Dribble Accuracy (%)", "Dispossessed", "Fouls Drawn", "Possession Lost"]},
+            BUILD_UP_BALL_CARRIER,
         ],
         "Progression": [
             {"name": "Vertical Passer", "description": "Merkezden final bölgesine hat kıran paslar verir.", "metrics": ["Passes In Final Third", "Key Passes", "Through Balls", "Through Balls Won", "Accurate Passes (%)"]},
-            {"name": "Play Director", "description": "Uzun paslarla takımın hücum yönünü değiştirir.", "metrics": ["Long Balls", "Long Balls Won", "Long Balls Won (%)", "Passes", "Accurate Passes"]},
-            {"name": "Central Ball Carrier", "description": "Top sürerek rakip orta saha hattını geçer.", "metrics": ["Successful Dribbles", "Dribble Accuracy (%)", "Fouls Drawn", "Dispossessed", "Possession Lost"]},
+            COMBINATION_MIDFIELDER,
+            PROGRESSION_BALL_CARRIER,
         ],
         "Final Third": [
             {"name": "Front-Line Connector", "description": "Ceza sahası çevresinde pas dolaşımını sürdürür.", "metrics": ["Passes In Final Third", "Accurate Passes", "Accurate Passes (%)", "Key Passes", "Touches"]},
-            {"name": "Box-Arriving Midfielder", "description": "İkinci dalga koşularıyla gol pozisyonuna girer.", "metrics": ["Goals", "Goal Conversion (%)", "Fouls Drawn", "Expected Goals", "Shot Quality (%)"]},
-            {"name": "Attack-Sustaining Player", "description": "İkinci topları kazanarak hücumu yeniden başlatır.", "metrics": ["Ball Recovery", "Interceptions", "Shots Total", "Passes In Final Third", "Possession Lost"]},
+            BOX_ARRIVING_MIDFIELDER,
+            GOAL_CONTRIBUTOR,
         ],
         "High Block": [
-            {"name": "Pivot-and-Center-Back Presser", "description": "Rakibin ön libero veya stoperlerine öne çıkarak baskı yapar.", "metrics": ["Tackles", "Tackles Won", "Interceptions", "Ball Recovery", "Total Duels", "Fouls"]},
+            {"name": "Central Front-Line Presser", "description": "Öne çıkarak rakibin oyun kuran oyuncularına baskı yapar.", "metrics": ["Tackles", "Tackles Won", "Interceptions", "Ball Recovery", "Total Duels", "Fouls"]},
             {"name": "Second-Ball Winner", "description": "Pres sonrası seken topları kazanır.", "metrics": ["Ball Recovery", "Duels Won", "Aerials Won", "Interceptions", "Touches"]},
-            {"name": "Counter-Presser", "description": "Top kaybından sonra ilk baskıyı yapar.", "metrics": ["Tackles", "Tackles Won", "Ball Recovery", "Fouls", "Dribbled Past"]},
+            HIGH_BLOCK_PASSING_LANE_BLOCKER,
         ],
         "Mid Block": [
+            CENTRAL_MID_BLOCK_PRESSER,
             {"name": "Passing-Lane Blocker", "description": "Rakibin merkez ve hatlar arasındaki pas bağlantılarını kapatarak oyunun yönünü belirler. Doğrudan topa gitmekten çok doğru pozisyon alarak rakibin ilerlemesini zorlaştırır.", "metrics": ["Interceptions", "Ball Recovery", "Touches", "Tackles", "Accurate Passes (%)"]},
-            {"name": "Space Protector", "description": "Takımın savunma blok bütünlüğünü korur. Boş alanları kapatır, rakibin merkezden ilerlemesini zorlaştırır ve savunma hattını destekler.", "metrics": ["Interceptions", "Ball Recovery", "Tackles", "Blocked Shots", "Clearances", "Dribbled Past"]},
-            {"name": "Duel Specialist", "description": "Rakip oyuncularla bire bir mücadelelere girmeyi tercih eder. Fiziksel üstünlüğüyle top kazanır ve rakibin hücum devamlılığını bozar.", "metrics": ["Total Duels", "Duels Won", "Duels Won (%)", "Tackles", "Tackles Won", "Tackles Won (%)", "Aerials Won", "Aerials Won (%)", "Fouls"]},
+            {"name": "Transition Connector", "description": "Orta blokta kazanılan topu ileri pasla veya taşıyarak hücuma bağlar.", "metrics": ["Passes In Final Third", "Through Balls Won", "Successful Dribbles", "Key Passes"]},
         ],
         "Low Block": [
-            {"name": "Box-Edge Protector", "description": "Ceza sahası önündeki merkez alanı savunur.", "metrics": ["Interceptions", "Tackles", "Blocked Shots", "Ball Recovery", "Total Duels"]},
-            {"name": "Second-Ball Winner", "description": "Uzaklaştırılan topların tekrar rakibe geçmesini önler.", "metrics": ["Ball Recovery", "Aerials Won", "Duels Won", "Clearances", "Touches"]},
-            {"name": "Transition Stopper", "description": "Ceza sahası çevresinde top kazanıldıktan sonra rakibin ikinci hücumunu engeller, ikinci baskıyı kırar ve savunma dengesini korur.", "metrics": ["Interceptions", "Ball Recovery", "Tackles", "Duels Won", "Total Duels", "Clearances"]},
+            LOW_BLOCK_PRESSER,
+            LOW_BLOCK_PASSING_LANE_BLOCKER,
+            COUNTER_INITIATOR,
         ],
     },
     "CDM": {
         "Build-up": [
             {"name": "Defensive Link Player", "description": "Stoperlerle orta saha arasında pas istasyonu olur.", "metrics": ["Touches", "Backward Passes", "Accurate Passes (%)", "Possession Lost"]},
             {"name": "First-Pass Specialist", "description": "Baskı altında oyunu güvenli ve doğru paslarla başlatır.", "metrics": ["Accurate Passes (%)", "Long Balls", "Long Balls Won", "Long Balls Won (%)", "Turn Over", "Error Lead To Shot"]},
-            {"name": "Switch-of-Play Player", "description": "Uzun paslarla baskıyı ters kanada taşır.", "metrics": ["Long Balls", "Long Balls Won", "Long Balls Won (%)", "Passes", "Accurate Passes"]},
+            BUILD_UP_BALL_CARRIER,
         ],
         "Progression": [
             {"name": "Vertical Playmaker", "description": "Merkezden hücum hattına dikey paslar verir.", "metrics": ["Passes In Final Third", "Through Balls", "Through Balls Won", "Accurate Passes (%)", "Key Passes"]},
-            {"name": "Tempo Controller", "description": "Pas hacmi ve top kullanımıyla oyunun ritmini belirler.", "metrics": ["Passes", "Accurate Passes", "Accurate Passes (%)", "Touches", "Possession Lost"]},
-            {"name": "Balance Player", "description": "Takım ilerlerken top kaybına karşı savunma güvenliği sağlar.", "metrics": ["Interceptions", "Ball Recovery", "Tackles", "Total Duels", "Duels Won"]},
+            PROGRESSION_BALL_CARRIER,
+            COMBINATION_MIDFIELDER,
         ],
         "Final Third": [
             {"name": "Rest-Defense Player", "description": "Takım hücum ederken kontra hücumlara karşı pozisyon alır.", "metrics": ["Interceptions", "Ball Recovery", "Tackles", "Tackles Won", "Fouls"]},
-            {"name": "Scoring Final-Third Contributor", "description": "Final bölgede hücuma katılarak gol ve asist katkısı üretir.", "metrics": ["Goals", "Assists"], "combined_metric_max": 0.7},
+            GOAL_CONTRIBUTOR,
             {"name": "Attack Redirector", "description": "Geri dönen toplarla hücum yönünü yeniden kurar.", "metrics": ["Passes", "Accurate Passes", "Accurate Passes (%)", "Long Balls Won", "Passes In Final Third"]},
         ],
         "High Block": [
-            {"name": "Press-Cover Player", "description": "Ön alan baskısının arkasındaki boşluğu korur.", "metrics": ["Ball Recovery", "Interceptions", "Aerials Won", "Duels Won", "Touches"]},
             {"name": "Central Presser", "description": "Rakip orta saha oyuncusuna baskı uygular.", "metrics": ["Tackles", "Tackles Won", "Interceptions", "Total Duels", "Fouls"]},
-            {"name": "Counter Breaker", "description": "Rakibin geçiş hücumunu ilk aşamada durdurur.", "metrics": ["Tackles", "Tackles Won", "Ball Recovery", "Fouls", "Yellow Cards", "Dribbled Past"]},
+            HIGH_BLOCK_PASSING_LANE_BLOCKER,
+            {"name": "Press-Cover Player", "description": "Ön alan baskısının arkasındaki boşluğu korur.", "metrics": ["Ball Recovery", "Interceptions", "Aerials Won", "Duels Won", "Touches"]},
         ],
         "Mid Block": [
+            CENTRAL_MID_BLOCK_PRESSER,
             {"name": "Passing-Lane Blocker", "description": "Rakibin merkez ve hatlar arasındaki pas bağlantılarını kapatarak oyunun yönünü belirler. Doğrudan topa gitmekten çok doğru pozisyon alarak rakibin ilerlemesini zorlaştırır.", "metrics": ["Interceptions", "Ball Recovery", "Touches", "Tackles", "Accurate Passes (%)"]},
-            {"name": "Space Protector", "description": "Takımın savunma blok bütünlüğünü korur. Boş alanları kapatır, rakibin merkezden ilerlemesini zorlaştırır ve savunma hattını destekler.", "metrics": ["Interceptions", "Ball Recovery", "Tackles", "Blocked Shots", "Clearances", "Dribbled Past"]},
-            {"name": "Duel Specialist", "description": "Rakip oyuncularla bire bir mücadelelere girmeyi tercih eder. Fiziksel üstünlüğüyle top kazanır ve rakibin hücum devamlılığını bozar.", "metrics": ["Total Duels", "Duels Won", "Duels Won (%)", "Tackles", "Tackles Won", "Tackles Won (%)", "Aerials Won", "Aerials Won (%)", "Fouls"]},
+            {"name": "Mid-Block Second-Ball Collector", "description": "Orta blokta müdahale ya da hava mücadelesinden seken topları kazanır.", "metrics": ["Ball Recovery", "Aerials Won", "Duels Won", "Clearances"]},
         ],
         "Low Block": [
-            {"name": "Box-Edge Sweeper", "description": "Ceza sahası önündeki şut ve pas alanlarını kapatır.", "metrics": ["Interceptions", "Tackles", "Blocked Shots", "Ball Recovery", "Clearances"]},
-            {"name": "Box Second-Ball Controller", "description": "Ceza sahası içinde veya çevresinde seken topları kontrol ederek savunma dengesini korur.", "metrics": ["Ball Recovery", "Aerials Won", "Duels Won", "Clearances", "Touches"]},
-            {"name": "Transition Stopper", "description": "Ceza sahası çevresinde top kazanıldıktan sonra rakibin ikinci hücumunu engeller, ikinci baskıyı kırar ve savunma dengesini korur.", "metrics": ["Interceptions", "Ball Recovery", "Tackles", "Duels Won", "Total Duels", "Clearances"]},
+            LOW_BLOCK_PRESSER,
+            LOW_BLOCK_PASSING_LANE_BLOCKER,
+            COUNTER_INITIATOR,
         ],
     },
     "FB": {
         "Build-up": [
-            {"name": "Wide Outlet Full-Back", "description": "Kanatta geniş pas seçeneği oluşturarak ilk bölgeden çıkışı sağlar.", "metrics": ["Touches", "Passes", "Accurate Passes", "Accurate Passes (%)", "Backward Passes"]},
             {"name": "Safe-Passing Full-Back", "description": "Baskı altında düşük riskli ve doğru paslarla oyun kurulumunu sürdürür.", "metrics": ["Accurate Passes (%)", "Possession Lost", "Turn Over", "Dispossessed", "Error Lead To Shot", "Error Lead To Goal"]},
             {"name": "Ball-Carrying Full-Back", "description": "Dripling yoluyla ilk baskı hattını aşar.", "metrics": ["Dribble Attempts", "Successful Dribbles", "Dribble Accuracy (%)", "Fouls Drawn", "Dispossessed"]},
+            {"name": "Wide Outlet Full-Back", "description": "Kanatta geniş pas seçeneği oluşturarak ilk bölgeden çıkışı sağlar.", "metrics": ["Touches", "Passes", "Accurate Passes", "Accurate Passes (%)", "Backward Passes"]},
         ],
         "Progression": [
             {"name": "Overlapping Full-Back", "description": "Kanat oyuncusunun dışından ileri koşular yapar.", "metrics": ["Touches", "Total Crosses", "Passes In Final Third", "Successful Dribbles", "Fouls Drawn"]},
             {"name": "Combination Full-Back", "description": "Kanat ve merkez oyuncularıyla pas bağlantıları kurar.", "metrics": ["Passes", "Accurate Passes", "Accurate Passes (%)", "Key Passes", "Through Balls Won"]},
-            {"name": "Progressive Full-Back", "description": "Topu pas veya dripling yoluyla final bölgesine taşır.", "metrics": ["Successful Dribbles", "Dribble Accuracy (%)", "Passes In Final Third", "Accurate Passes (%)", "Possession Lost"]},
+            {"name": "Progression Ball-Carrying Full-Back", "description": "Top sürerek rakip orta saha hattını aşar ve hücumu ileri taşır.", "metrics": ["Dribble Attempts", "Successful Dribbles", "Dribble Accuracy (%)", "Fouls Drawn", "Dispossessed", "Possession Lost"]},
         ],
         "Final Third": [
             {"name": "Crossing Full-Back", "description": "Kanattan ceza sahasına servis üretir.", "metrics": ["Total Crosses", "Accurate Crosses", "Successful Crosses (%)", "Assists", "Big Chances Created"]},
-            {"name": "Back-Pass Outlet", "description": "Çizgiye inip ceza sahası çevresine gol fırsatı hazırlayan paslar verir.", "metrics": ["Key Passes", "Assists", "Assist Efficiency (%)", "Big Chances Created", "Accurate Passes (%)"]},
             {"name": "Inverted-Channel Full-Back", "description": "Yarı koridora girerek pas bağlantısı kurar ve merkezde sayısal üstünlük oluşturur.", "metrics": ["Passes In Final Third", "Passes", "Accurate Passes", "Accurate Passes (%)", "Key Passes", "Through Balls", "Through Balls Won", "Touches", "Possession Lost"]},
+            {"name": "Counter-Preventing Full-Back", "description": "Takım hücum ederken topun gerisinde konumlanıp olası top kaybı sonrası rakibin kontra çıkışını sınırlar.", "metrics": ["Interceptions", "Ball Recovery", "Tackles", "Tackles Won", "Fouls"]},
         ],
         "High Block": [
             {"name": "High-Pressing Full-Back", "description": "Rakip kanat veya bek oyuncusuna önden baskı yapar.", "metrics": ["Tackles", "Tackles Won", "Tackles Won (%)", "Interceptions", "Ball Recovery"]},
-            {"name": "Wide Ball-Winning Full-Back", "description": "Rakibi çizgiye sıkıştırıp topu geri kazanır.", "metrics": ["Ball Recovery", "Interceptions", "Total Duels", "Duels Won", "Fouls"]},
+            WIDE_HIGH_BLOCK_PASSING_LANE_BLOCKER,
             {"name": "High-Line Defender", "description": "Savunma arkasına atılan topları karşılar.", "metrics": ["Interceptions", "Ball Recovery", "Clearances", "Aerials Won", "Dribbled Past"]},
         ],
         "Mid Block": [
-            {"name": "Channel Defender", "description": "Rakibin kanattan ilerlemesini sınırlar.", "metrics": ["Tackles", "Tackles Won", "Interceptions", "Dribbled Past", "Total Duels", "Duels Won"]},
+            {"name": "Full-Back Mid-Block Presser", "description": "Orta blokta kanatta topu alan rakibe baskı yapar.", "metrics": ["Tackles", "Tackles Won", "Total Duels", "Duels Won", "Fouls"]},
             {"name": "Passing-Lane Blocker", "description": "Bek, kanat ve merkez arasındaki pas bağlantılarını kapatır.", "metrics": ["Interceptions", "Ball Recovery", "Touches", "Tackles", "Clearances", "Dribbled Past"]},
-            {"name": "Run Tracker", "description": "Rakip kanat oyuncusunun savunma arkasına koşularını takip eder.", "metrics": ["Interceptions", "Clearances", "Ball Recovery", "Aerials Won", "Fouls"]},
+            {"name": "Transition Full-Back", "description": "Orta blokta kazanılan topu kanattan ileri pasla veya taşıyarak hücuma bağlar.", "metrics": ["Passes In Final Third", "Through Balls Won", "Successful Dribbles", "Key Passes"]},
         ],
         "Low Block": [
-            {"name": "Back-Post Defender", "description": "Ters kanattan gelen ortalarda arka direği korur.", "metrics": ["Aerials", "Aerials Won", "Aerials Won (%)", "Clearances", "Blocked Shots"]},
-            {"name": "Box One-v-One Defender", "description": "Ceza sahası içinde rakip kanat oyuncularıyla bire bir savunma yapar.", "metrics": ["Tackles", "Tackles Won", "Total Duels", "Duels Won", "Dribbled Past", "Fouls"]},
-            {"name": "Danger Clearer", "description": "Ceza sahası içindeki topları güvenli bölgeye uzaklaştırır.", "metrics": ["Clearances", "Clearance Offline", "Blocked Shots", "Ball Recovery", "Error Lead To Goal", "Own Goals"]},
+            LOW_BLOCK_PRESSER,
+            LOW_BLOCK_PASSING_LANE_BLOCKER,
+            COUNTER_INITIATOR,
         ],
     },
     "CB": {
         "Build-up": [
             {"name": "Safe Playmaking Center-Back", "description": "Savunmadan doğru ve güvenli paslarla oyunu başlatır.", "metrics": ["Passes", "Accurate Passes", "Accurate Passes (%)", "Touches", "Possession Lost", "Error Lead To Goal"]},
-            {"name": "Line-Breaking Center-Back", "description": "Dikey ve uzun paslarla rakibin ilk baskı hattını aşar.", "metrics": ["Passes In Final Third", "Long Balls", "Long Balls Won", "Long Balls Won (%)", "Through Balls Won"]},
             {"name": "Ball-Carrying Center-Back", "description": "Rakip baskı yapmadığında dripling ile alan kazanır.", "metrics": ["Dribble Attempts", "Successful Dribbles", "Dribble Accuracy (%)", "Dispossessed", "Turn Over"]},
         ],
         "Progression": [
             {"name": "Vertical-Passing Center-Back", "description": "Topu doğrudan orta saha veya hücum hattına aktarır.", "metrics": ["Passes In Final Third", "Key Passes", "Through Balls Won", "Accurate Passes (%)"]},
-            {"name": "Switching Center-Back", "description": "Uzun paslarla hücum yönünü değiştirir.", "metrics": ["Long Balls", "Long Balls Won", "Long Balls Won (%)", "Passes", "Accurate Passes"]},
+            {"name": "Distributing Center-Back", "description": "Savunmadan pas dağıtımını yönetir ve uzun pasla oyunun yönünü değiştirir.", "metrics": ["Passes", "Accurate Passes (%)", "Touches", "Long Balls Won", "Possession Lost"]},
             {"name": "Defensive-Balance Center-Back", "description": "Takım ilerlerken geride alan ve geçiş güvenliği sağlar.", "metrics": ["Interceptions", "Ball Recovery", "Tackles", "Total Duels", "Duels Won"]},
         ],
         "Final Third": [
             {"name": "Set-Piece Threat", "description": "Korner ve serbest vuruşlarda hava topu tehdidi oluşturur.", "metrics": ["Aerials", "Aerials Won", "Aerials Won (%)", "Shots Total", "Goals"]},
-            {"name": "Rest-Attack Collector", "description": "Rakibin uzaklaştırdığı topları yeniden kazanır.", "metrics": ["Ball Recovery", "Interceptions", "Aerials Won", "Touches", "Passes"]},
+            {"name": "Final-Third Switcher", "description": "Geri gelen topu karşı kanada aktararak son üçte birde hücumun yönünü değiştirir.", "metrics": ["Long Balls Won (%)", "Long Balls", "Passes In Final Third", "Key Passes"]},
             {"name": "Counter Stopper", "description": "Top kaybında rakibin hızlı hücumunu erken keser.", "metrics": ["Interceptions", "Tackles", "Last Man Tackle", "Ball Recovery", "Fouls", "Yellow Cards"]},
         ],
         "High Block": [
@@ -306,8 +357,8 @@ PHASE_ROLE_TAXONOMY: Dict[str, Dict[str, List[Dict[str, Any]]]] = {
         ],
         "Low Block": [
             {"name": "Box Defender", "description": "Ceza sahası içinde şut, pas ve fiziksel mücadelelere müdahale eder.", "metrics": ["Clearances", "Blocked Shots", "Aerials Won", "Interceptions", "Clearance Offline"]},
-            {"name": "Aerial Dominator", "description": "Ortaları ve duran topları hava mücadelesiyle uzaklaştırır.", "metrics": ["Aerials", "Aerials Won", "Aerials Won (%)", "Clearances", "Clearance Offline"]},
-            {"name": "Last-Action Center-Back", "description": "Kaleye giden şutlara veya son oyuncu koşularına kritik müdahaleler yapar.", "metrics": ["Last Man Tackle", "Blocked Shots", "Clearance Offline", "Clearances", "Error Lead To Goal", "Own Goals"]},
+            {"name": "Full-Back Covering Center-Back", "description": "Bek dışarı çıktığında bek ile stoper arasındaki boşluğu kapatır.", "metrics": ["Tackles", "Tackles Won", "Dribbled Past", "Total Duels", "Interceptions"]},
+            COUNTER_INITIATOR,
         ],
     },
 }
@@ -534,74 +585,61 @@ PHASE_MINIMUM_SUPPORT_COVERAGE = 0.6
 PHASE_DISTRIBUTION_EXPONENT = 1.5
 PHASE_DISTRIBUTION_MIN_SIGNALS = 2
 PHASE_PRIMARY_METRICS = {
-    "Safe-Passing Goalkeeper": ('Accurate Passes (%)', 'Possession Lost', 'Turn Over'),
-    "Long-Distribution Goalkeeper": ('Long Balls', 'Long Balls Won (%)'),
-    "Playmaking Goalkeeper": ('Passes', 'Accurate Passes (%)', 'Touches'),
-    "Line Goalkeeper": ('Saves', 'Saves Insidebox'),
-    "Defense-Pinning Forward": ('Total Duels', 'Fouls Drawn'),
-    "Depth-Running Forward": ('Touches', 'Fouls Drawn', 'Shots On Target'),
-    "Front-Line Presser": ('Tackles Won', 'Total Duels'),
-    "Passing-Lane Blocker": ('Interceptions', 'Ball Recovery'),
-    "Holding-Midfield Blocker": ('Interceptions', 'Dribbled Past'),
-    "Physical Front-Line Defender": ('Total Duels', 'Duels Won', 'Tackles'),
-    "Width-Holding Winger": ('Touches', 'Total Crosses'),
-    "Link-Up Winger": ('Passes', 'Accurate Passes (%)'),
-    "Progressive Winger": ('Passes In Final Third', 'Successful Dribbles'),
-    "Combination Winger": ('Passes', 'Accurate Passes (%)'),
-    "Full-Back Presser": ('Tackles', 'Tackles Won'),
-    "Wide Passing-Lane Blocker": ('Interceptions', 'Ball Recovery'),
-    "High Ball-Winning Winger": ('Ball Recovery', 'Key Passes'),
-    "Tracking Winger": ('Tackles', 'Dribbled Past'),
-    "Channel Defender": ('Tackles Won', 'Dribbled Past'),
-    "Back-Post Defender": ('Aerials Won', 'Clearances'),
-    "Between-Lines Connector": ('Passes', 'Accurate Passes (%)', 'Touches'),
-    "Through-Ball Specialist": ('Key Passes',),
-    "Second Forward": ('Goals', 'Shot Quality (%)'),
-    "Shooting Threat": ('Shots Total', 'Shots On Target (%)'),
-    "Pivot-and-Center-Back Presser": ('Tackles Won', 'Total Duels'),
-    "Second-Ball Collector": ('Ball Recovery', 'Aerials Won'),
-    "Ball-Winning Creator": ('Ball Recovery', 'Key Passes'),
-    "Central Passing-Lane Blocker": ('Interceptions', 'Ball Recovery'),
-    "Press Trigger": ('Tackles Won', 'Fouls'),
-    "Box-Edge Defender": ('Clearances', 'Blocked Shots'),
-    "Second-Ball Playmaker": ('Ball Recovery', 'Accurate Passes (%)'),
-    "First-Pass Player": ('Passes', 'Accurate Passes (%)'),
-    "Vertical Passer": ('Passes In Final Third', 'Accurate Passes (%)'),
-    "Play Director": ('Long Balls', 'Long Balls Won (%)'),
-    "Box-Arriving Midfielder": ('Goals', 'Shot Quality (%)'),
-    "Attack-Sustaining Player": ('Ball Recovery', 'Passes In Final Third'),
-    "Counter-Presser": ('Tackles Won', 'Ball Recovery'),
-    "Space Protector": ('Interceptions', 'Clearances'),
-    "Duel Specialist": ('Duels Won', 'Tackles Won'),
-    "Box-Edge Protector": ('Clearances', 'Blocked Shots'),
-    "Transition Stopper": ('Interceptions', 'Ball Recovery'),
-    "Defensive Link Player": ('Touches', 'Backward Passes'),
-    "First-Pass Specialist": ('Accurate Passes (%)', 'Turn Over'),
-    "Switch-of-Play Player": ('Long Balls', 'Long Balls Won (%)'),
-    "Vertical Playmaker": ('Passes In Final Third', 'Accurate Passes (%)'),
-    "Tempo Controller": ('Passes', 'Accurate Passes (%)', 'Touches'),
-    "Central Presser": ('Tackles Won', 'Total Duels'),
-    "Counter Breaker": ('Tackles Won', 'Ball Recovery'),
-    "Box-Edge Sweeper": ('Clearances', 'Blocked Shots'),
-    "Box Second-Ball Controller": ('Ball Recovery', 'Aerials Won'),
-    "Safe-Passing Full-Back": ('Accurate Passes (%)', 'Possession Lost'),
-    "Combination Full-Back": ('Passes', 'Accurate Passes (%)'),
-    "Progressive Full-Back": ('Passes In Final Third', 'Successful Dribbles'),
-    "High-Pressing Full-Back": ('Tackles', 'Tackles Won'),
-    "Wide Ball-Winning Full-Back": ('Ball Recovery', 'Duels Won'),
-    "Run Tracker": ('Interceptions', 'Clearances'),
-    "Box One-v-One Defender": ('Tackles Won', 'Dribbled Past'),
-    "Danger Clearer": ('Clearances', 'Blocked Shots'),
-    "Safe Playmaking Center-Back": ('Passes', 'Accurate Passes (%)'),
-    "Line-Breaking Center-Back": ('Long Balls Won', 'Long Balls Won (%)'),
-    "Vertical-Passing Center-Back": ('Passes In Final Third', 'Key Passes'),
-    "Switching Center-Back": ('Long Balls', 'Long Balls Won (%)'),
-    "High-Line Center-Back": ('Interceptions', 'Ball Recovery'),
-    "Depth Defender": ('Last Man Tackle', 'Clearances'),
-    "Through-Ball Defender": ('Interceptions', 'Ball Recovery'),
-    "Box Defender": ('Clearances', 'Blocked Shots'),
-    "Last-Action Center-Back": ('Last Man Tackle', 'Blocked Shots'),
+    "Traditional Goalkeeper": ("Passes", "Touches"),
+    "Long-Distribution Goalkeeper": ("Long Balls", "Long Balls Won (%)"),
+    "Playmaking Goalkeeper": ("Passes", "Accurate Passes (%)", "Touches"),
+    "Defense-Pinning Forward": ("Total Duels", "Fouls Drawn"),
+    "Depth-Running Forward": ("Touches", "Fouls Drawn", "Shots On Target"),
+    "Safe-Passing Full-Back": ("Accurate Passes (%)", "Possession Lost"),
+    "Safe Playmaking Center-Back": ("Passes", "Accurate Passes (%)"),
+    "First-Pass Player": ("Passes", "Accurate Passes (%)"),
+    "First-Pass Specialist": ("Accurate Passes (%)", "Turn Over"),
+    "Defensive Link Player": ("Touches", "Backward Passes"),
+    "Between-Lines Connector": ("Passes", "Accurate Passes (%)", "Touches"),
+    "Width-Holding Winger": ("Touches", "Total Crosses"),
+    "Link-Up Winger": ("Passes", "Accurate Passes (%)"),
+    "Combination Winger": ("Passes", "Accurate Passes (%)"),
+    "Combination Midfielder": ("Passes", "Accurate Passes (%)"),
+    "Combination Full-Back": ("Passes", "Accurate Passes (%)"),
+    "Distributing Center-Back": ("Passes", "Accurate Passes (%)", "Touches"),
+    "Final-Third Switcher": ("Long Balls Won (%)", "Long Balls"),
+    "Wide Line-Breaking Passer": ("Passes In Final Third", "Accurate Passes (%)"),
+    "Vertical Passer": ("Passes In Final Third", "Accurate Passes (%)"),
+    "Vertical Playmaker": ("Passes In Final Third", "Accurate Passes (%)"),
+    "Vertical-Passing Center-Back": ("Passes In Final Third", "Key Passes"),
+    "Passing-Lane Blocker": ("Interceptions", "Ball Recovery"),
+    "Central Passing-Lane Blocker": ("Interceptions", "Ball Recovery"),
+    "High-Block Passing-Lane Blocker": ("Interceptions", "Ball Recovery"),
+    "Wide Passing-Lane Blocker": ("Interceptions", "Ball Recovery"),
+    "Wide Mid-Block Passing-Lane Blocker": ("Interceptions", "Ball Recovery"),
+    "Low-Block Passing-Lane Blocker": ("Interceptions", "Clearances"),
+    "Holding-Midfield Blocker": ("Interceptions", "Dribbled Past"),
+    "Front-Line Presser": ("Tackles Won", "Total Duels"),
+    "Central Front-Line Presser": ("Tackles Won", "Total Duels"),
+    "Full-Back Presser": ("Tackles", "Tackles Won"),
+    "High-Pressing Full-Back": ("Tackles", "Tackles Won"),
+    "Pivot-and-Center-Back Presser": ("Tackles Won", "Total Duels"),
+    "Central Presser": ("Tackles Won", "Total Duels"),
+    "Press Trigger": ("Tackles Won", "Fouls"),
+    "Forward Mid-Block Presser": ("Tackles Won", "Ball Recovery"),
+    "Central Mid-Block Presser": ("Tackles", "Tackles Won", "Duels Won"),
+    "Wide Mid-Block Presser": ("Tackles", "Tackles Won", "Duels Won"),
+    "Full-Back Mid-Block Presser": ("Tackles", "Tackles Won", "Duels Won"),
+    "Low-Block Presser": ("Tackles Won", "Dribbled Past"),
+    "Second-Ball Collector": ("Ball Recovery", "Aerials Won"),
+    "Mid-Block Second-Ball Collector": ("Ball Recovery", "Duels Won"),
+    "High-Line Center-Back": ("Interceptions", "Ball Recovery"),
+    "Depth Defender": ("Last Man Tackle", "Clearances"),
+    "Through-Ball Defender": ("Interceptions", "Ball Recovery"),
+    "Box Defender": ("Clearances", "Blocked Shots"),
+    "Full-Back Covering Center-Back": ("Tackles Won", "Dribbled Past"),
+    "Depth Runner": ("Shots On Target", "Fouls Drawn"),
+    "Second Forward": ("Goals", "Shot Quality (%)"),
+    "Box-Arriving Midfielder": ("Goals", "Shot Quality (%)"),
+    "Shooting Threat": ("Shots Total", "Shots On Target (%)"),
+    "Shot-Stopping Goalkeeper": ("Saves", "Saves Insidebox"),
 }
+# These inputs are useful only with verified coverage; other signals follow the report's existing rules.
 PHASE_COVERAGE_SENSITIVE_METRICS = {
     "Through Balls": None,
     "Through Balls Won": None,
@@ -919,7 +957,7 @@ def _prepare_scouting_metric_docs(
     return metric_docs, phase_docs
 
 
-_PHASE_DISTRIBUTION_VERSION = 2
+_PHASE_DISTRIBUTION_VERSION = 3
 _PHASE_SNAPSHOTS = SnapshotCache(ttl=300, limit=128)
 
 
