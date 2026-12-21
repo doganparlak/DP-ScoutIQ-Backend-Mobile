@@ -1,4 +1,5 @@
 from api_module.report_access import rewarded_report_sections_enabled, user_report_tier
+from api_module.portraits import with_portraits
 from fastapi import APIRouter, Depends, HTTPException, Query
 from api_module.utilities import require_auth
 from api_module.database import get_db
@@ -60,6 +61,7 @@ class TeamAnalysisIn(BaseModel):
         return value
 
 @router.post("/report-data")
+@with_portraits
 def report_data(payload: TeamAnalysisIn, user_id=Depends(require_auth), accept_language: str | None = Header(default=None), base_only: bool = False, db: Session = Depends(get_db)):
     fixture_ids=payload.fixtureIds
     lang="tr" if (accept_language or "").lower().startswith("tr") else "en"
@@ -104,6 +106,7 @@ def report_data(payload: TeamAnalysisIn, user_id=Depends(require_auth), accept_l
         raise HTTPException(502,"The team analysis report could not be generated. Please retry.") from None
 
 @router.post("/report-profile/{kind}")
+@with_portraits
 def report_profile(kind: str, payload: TeamAnalysisIn, user_id=Depends(require_auth), accept_language: str | None = Header(default=None), db: Session = Depends(get_db), rewarded: bool = False):
     if kind not in {"attack", "defense", "assessment", "opponents"}:
         raise HTTPException(400, "Invalid profile")

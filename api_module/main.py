@@ -593,7 +593,7 @@ def _attach_chat_player_images(db: Session, payload: Dict[str, Any]) -> Dict[str
                     END AS sportmonks_id,
                     epi.image_url
                 FROM player_data pd
-                LEFT JOIN enterprise_player_images epi
+                LEFT JOIN enterprise_player_portraits epi
                   ON epi.player_id = CASE
                       WHEN COALESCE(pd.metadata->>'player_id', '') ~ '^[0-9]+([.]0+)?$'
                       THEN trunc((pd.metadata->>'player_id')::numeric)::bigint
@@ -616,7 +616,7 @@ def _attach_chat_player_images(db: Session, payload: Dict[str, Any]) -> Dict[str
             resolved_provider_id = sportmonks_id(row.get("sportmonks_id"))
             if resolved_provider_id is not None:
                 meta["sportmonksId"] = resolved_provider_id
-            if row.get("image_url") and not (meta.get("imageUrl") or meta.get("image_url")):
+            if row.get("image_url"):
                 meta["imageUrl"] = str(row["image_url"]).strip()
     return payload
 
@@ -971,7 +971,7 @@ def list_favorites(user_id: int = Depends(require_auth), db: Session = Depends(g
                  LIMIT 2)
             ) candidates
         ) p ON p.match_count = 1
-        LEFT JOIN enterprise_player_images epi
+        LEFT JOIN enterprise_player_portraits epi
           ON epi.player_id = CASE
               WHEN COALESCE(f.player_id, p.metadata->>'player_id', '') ~ '^[0-9]+([.]0+)?$'
               THEN trunc(COALESCE(f.player_id, p.metadata->>'player_id')::numeric)::bigint

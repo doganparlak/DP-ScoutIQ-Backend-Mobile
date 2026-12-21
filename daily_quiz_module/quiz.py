@@ -310,7 +310,7 @@ def _challenge_payload(db: Session, row: Dict[str, Any], attempt: Dict[str, Any]
         text("""
             SELECT pd.id::text AS id, epi.image_url
             FROM player_data pd
-            JOIN enterprise_player_images epi
+            JOIN enterprise_player_portraits epi
               ON epi.player_id = CASE
                   WHEN COALESCE(pd.metadata->>'player_id', '') ~ '^[0-9]+([.]0+)?$'
                   THEN trunc((pd.metadata->>'player_id')::numeric)::bigint

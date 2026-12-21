@@ -5,6 +5,7 @@ import json
 import uuid
 from uuid import UUID
 
+from api_module.portraits import with_portraits
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import text
@@ -82,6 +83,7 @@ def save_team(db, user_id, team):
 
 
 @router.get('/favorite-teams')
+@with_portraits
 def list_teams(user_id: int = Depends(require_auth), db=Depends(get_db)):
     rows = execute(db, '''SELECT f.id,f.team_payload,f.created_at,f.updated_at, r.id AS latest_report_id, image.image_url AS stored_logo
         FROM favorite_teams f
@@ -95,6 +97,7 @@ def list_teams(user_id: int = Depends(require_auth), db=Depends(get_db)):
 
 
 @router.post('/favorite-teams')
+@with_portraits
 def create_team(payload: FavoriteTeamIn, user_id: int = Depends(require_auth), db=Depends(get_db)):
     result = save_team(db, user_id, payload.team)
     db.commit()
@@ -125,6 +128,7 @@ REPORT_COLUMNS = 'id,team_id,team_payload,fixture_ids,matches_payload,language,r
 
 
 @router.get('/team-analysis/reports')
+@with_portraits
 def list_reports(team_id: int = Query(gt=0), limit: int = Query(default=50, ge=1, le=100), user_id: int = Depends(require_auth), db=Depends(get_db)):
     rows = execute(db, f'''SELECT {REPORT_COLUMNS} FROM team_reports
         WHERE user_id=:user_id AND team_id=:team_id AND report_status='ready'
@@ -133,6 +137,7 @@ def list_reports(team_id: int = Query(gt=0), limit: int = Query(default=50, ge=1
 
 
 @router.get('/team-analysis/reports/{report_id}')
+@with_portraits
 def get_report(report_id: UUID, user_id: int = Depends(require_auth), db=Depends(get_db)):
     row = execute(db, f'''SELECT {REPORT_COLUMNS},report_content FROM team_reports
         WHERE id=:id AND user_id=:user_id AND report_status='ready' AND report_content IS NOT NULL ''',
@@ -143,6 +148,7 @@ def get_report(report_id: UUID, user_id: int = Depends(require_auth), db=Depends
 
 
 @router.get('/dashboard/team-reports')
+@with_portraits
 def dashboard_reports(limit: int = Query(default=10, ge=1, le=50), offset: int = Query(default=0, ge=0), user_id: int = Depends(require_auth), db=Depends(get_db)):
     rows = execute(db, f'''SELECT {REPORT_COLUMNS} FROM team_reports
         WHERE user_id=:user_id AND report_status='ready'

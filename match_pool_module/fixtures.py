@@ -199,7 +199,7 @@ def with_fixture_coaches(report):
     for team in report.get('teams') or []:
         coach = coaches.get(str(team.get('id'))) or {}
         name = coach.get('display_name') or coach.get('name')
-        teams.append({**team, 'coach_name': name, 'coach_image_url': coach.get('image_path')} if name else team)
+        teams.append({**team, 'coach_id': coach.get('id'), 'coach_name': name, 'coach_image_url': coach.get('image_path')} if name else team)
     return {**report, 'teams': teams}
 
 
@@ -234,6 +234,8 @@ def _get_team_details(team_id: int) -> dict[str, Any]:
         "country": (team.get("country") or {}).get("name") or "",
         "logoUrl": team.get("image_path"),
         "city": venue.get("city_name") or "",
+        "coachImageUrl": coach.get("image_path"),
+        "coachId": coach.get("id") or active_coach.get("coach_id"),
         "coachName": coach.get("display_name") or coach.get("name") or "",
         "playerCount": len(player_ids),
         "stadiumName": venue.get("name") or "",

@@ -340,7 +340,7 @@ def get_team_fit(db, payload: TeamFitIn, accept_language):
     # Restrict fallback metrics and role counts to this team, never previous clubs.
     peer_rows = db.execute(text("""SELECT pc.player_id, pc.player_name, pc.position_counts,
             pc.league_id, pc.match_count, pc.stats,
-            (SELECT image_url FROM enterprise_player_images image
+            (SELECT image_url FROM enterprise_player_portraits image
              WHERE image.player_id = pc.player_id AND image.image_status = 'available'
              LIMIT 1) AS image_url
         FROM player_comp_data pc

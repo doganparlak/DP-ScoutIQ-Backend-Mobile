@@ -1,6 +1,7 @@
 from api_module.report_access import rewarded_report_sections_enabled, user_report_tier, report_tier
 from pydantic import BaseModel, Field
 from datetime import date
+from api_module.portraits import with_portraits
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -113,6 +114,7 @@ def delete_fixture(fixture_id: int, user_id=Depends(require_auth), db: Session=D
         schema_error(db, exc)
 
 @router.get("/favorite-matches/{favorite_id}/report")
+@with_portraits
 def existing_report(favorite_id: str, user_id=Depends(require_auth), db: Session=Depends(get_db)):
     from uuid import UUID
     try:
@@ -312,6 +314,7 @@ def _save_match(
 
 
 @router.get("/match-pool/fixtures/{fixture_id}/post-match-card")
+@with_portraits
 def post_match_card(fixture_id: int, user_id=Depends(require_auth)):
     """Read-only report cover using the same match data engine as enterprise."""
     from team_analysis_module.report import MatchReportError
@@ -333,7 +336,7 @@ def post_match_card(fixture_id: int, user_id=Depends(require_auth)):
         "state": report.get("state"),
         "scores": report.get("scores") or [],
         "teams": [{**{key: team.get(key) for key in (
-            "id", "name", "location", "image_url", "coach_name", "coach_image_url", "formation",
+            "id", "name", "location", "image_url", "coach_id", "coach_name", "coach_image_url", "formation",
             "categories", "expected_metrics"
         )}, "possession": next((metric.get("value") for metric in
             team.get("categories", {}).get("contribution_impact", [])
@@ -344,7 +347,7 @@ def post_match_card(fixture_id: int, user_id=Depends(require_auth)):
         )} for team in teams] for period, teams in (report.get("period_teams") or {}).items()},
         "pressure": [{key: point.get(key) for key in ("team_id", "minute", "value")} for point in report.get("pressure") or []],
         "lineups": [{key: player.get(key) for key in (
-            "id", "player_id", "player_name", "team_id", "position_id",
+            "id", "player_id", "player_name", "player_image_url", "team_id", "position_id",
             "position_name", "starter", "jersey_number", "formation_field",
             "formation_position", "categories", "expected_metrics"
         )} for player in report.get("lineups") or []],
@@ -382,6 +385,7 @@ def post_match_team_analysis(fixture_id: int, language: str = "tr", user_id=Depe
 
 
 @router.post("/match-pool/fixtures/{fixture_id}/player-perspectives")
+@with_portraits
 def post_match_player_perspectives(fixture_id: int, language: str = "tr", user_id=Depends(require_auth)):
     from team_analysis_module.report import MatchReportError
     from team_analysis_module.fixture_reports import load_fixture_report
@@ -406,6 +410,7 @@ def post_match_player_perspectives(fixture_id: int, language: str = "tr", user_i
 
 
 @router.get("/match-pool/fixtures/{fixture_id}/saved-report/tactical-profile/{kind}")
+@with_portraits
 def post_match_tactical_profile(fixture_id: int, kind: str, teamId: int, language: str = "tr",
                                 user_id=Depends(require_auth), db: Session=Depends(get_db), rewarded: bool = False):
     from team_analysis_module.report import build_team_report_attack_profile, build_team_report_defense_profile
@@ -442,6 +447,7 @@ def post_match_tactical_profile(fixture_id: int, kind: str, teamId: int, languag
 
 
 @router.post("/match-pool/fixtures/{fixture_id}/saved-report")
+@with_portraits
 def open_saved_post_match_report(fixture_id: int, language: str = "tr", lazy: bool = False, user_id=Depends(require_auth), db: Session=Depends(get_db), preserve_language: bool = False):
     from .persistent_reports import schedule, schedule_lazy, public_report, complete
     if fixture_id <= 0 or language not in {"tr", "en"}:
@@ -466,6 +472,7 @@ def open_saved_post_match_report(fixture_id: int, language: str = "tr", lazy: bo
 
 
 @router.get("/match-pool/fixtures/{fixture_id}/saved-report")
+@with_portraits
 def poll_saved_post_match_report(fixture_id: int, language: str = "tr", lazy: bool = False, user_id=Depends(require_auth), db: Session=Depends(get_db), preserve_language: bool = False):
     from .persistent_reports import schedule, schedule_lazy, public_report, compatible, complete
     if fixture_id <= 0 or language not in {"tr", "en"}:
@@ -487,6 +494,7 @@ def poll_saved_post_match_report(fixture_id: int, language: str = "tr", lazy: bo
 
 
 @router.post("/match-pool/fixtures/{fixture_id}/saved-report/sections/{section}")
+@with_portraits
 def ensure_saved_post_match_section(fixture_id: int, section: str, language: str = "tr", user_id=Depends(require_auth), db: Session=Depends(get_db), rewarded: bool = False, preserve_language: bool = False):
     if rewarded and not rewarded_report_sections_enabled():
         raise HTTPException(403, "Rewarded reports are disabled")
@@ -508,6 +516,7 @@ def ensure_saved_post_match_section(fixture_id: int, section: str, language: str
 
 
 @router.get("/match-pool/fixtures/{fixture_id}/pre-match-card")
+@with_portraits
 def pre_match_card(fixture_id: int, user_id=Depends(require_auth)):
     from .pre_match_card import build_pre_match_card
     if fixture_id <= 0:
@@ -519,6 +528,7 @@ def pre_match_card(fixture_id: int, user_id=Depends(require_auth)):
 
 
 @router.get("/match-pool/fixtures/{fixture_id}/pre-match-squad")
+@with_portraits
 def pre_match_squad(fixture_id: int, user_id=Depends(require_auth)):
     import os
     from concurrent.futures import ThreadPoolExecutor
@@ -564,6 +574,7 @@ def pre_match_form(fixture_id: int, user_id=Depends(require_auth)):
 
 
 @router.get("/match-pool/fixtures/{fixture_id}/pre-match-players")
+@with_portraits
 def pre_match_players(fixture_id: int, language: str = 'tr', user_id=Depends(require_auth)):
     if language not in {'tr','en'}:
         raise HTTPException(400, 'Invalid language')
@@ -604,6 +615,7 @@ def pre_match_team_analysis(fixture_id: int, language: str = 'tr', user_id=Depen
     return _pre_match_team_analysis(usages,teams,language,include_locked=user_report_tier(user_id) == 'paid')
 
 @router.post("/match-pool/fixtures/{fixture_id}/saved-pre-report")
+@with_portraits
 def open_saved_pre_match_report(fixture_id: int, language: str = "tr", lazy: bool = False, user_id=Depends(require_auth), db: Session=Depends(get_db), preserve_language: bool = False):
     from .persistent_pre_reports import schedule, schedule_lazy, public_report, complete
     if fixture_id <= 0 or language not in {"tr", "en"}:
@@ -640,6 +652,7 @@ def open_saved_pre_match_report(fixture_id: int, language: str = "tr", lazy: boo
 
 
 @router.get("/match-pool/fixtures/{fixture_id}/saved-pre-report")
+@with_portraits
 def poll_saved_pre_match_report(fixture_id: int, language: str = "tr", lazy: bool = False, user_id=Depends(require_auth), db: Session=Depends(get_db), revision: str | None = None, preserve_language: bool = False):
     from .persistent_pre_reports import schedule, schedule_lazy, public_report, compatible, complete, FOUNDATION_SECTIONS
     if fixture_id <= 0 or language not in {"tr", "en"}:
@@ -693,6 +706,7 @@ def saved_pre_match_opponent_comparison(fixture_id: int, user_id=Depends(require
 
 
 @router.post("/match-pool/fixtures/{fixture_id}/saved-pre-report/sections/{section}")
+@with_portraits
 def ensure_saved_pre_match_section(fixture_id: int, section: str, language: str = "tr", user_id=Depends(require_auth), db: Session=Depends(get_db), rewarded: bool = False, preserve_language: bool = False):
     if rewarded and not rewarded_report_sections_enabled():
         raise HTTPException(403, "Rewarded reports are disabled")

@@ -26,6 +26,7 @@ class TeamPoolSearchRow(BaseModel):
     league: str
     logoUrl: Optional[str] = None
     city: str
+    coachId: Optional[int] = None
     coachName: str
     coachImageUrl: Optional[str] = None
     playerCount: int

@@ -20,10 +20,12 @@ def build_pre_match_card(fixture_id):
     def team_data(team):
         coach = coaches.get(str(team['id'])) or {}
         name = coach.get('display_name') or coach.get('name')
+        coach_id = coach.get('id')
         image = coach.get('image_path')
         if upcoming and not name:
             try:
                 detail = _get_team_details(team['id'])
+                coach_id = detail.get('coachId')
                 name, image = detail.get('coachName'), detail.get('coachImageUrl')
             except (SportMonksError, requests.RequestException, ValueError):
                 pass
@@ -31,7 +33,7 @@ def build_pre_match_card(fixture_id):
             'id': team['id'], 'name': team.get('name'),
             'location': (team.get('meta') or {}).get('location'),
             'image_url': team.get('image_path'),
-            'coach_name': name, 'coach_image_url': image,
+            'coach_id': coach_id, 'coach_name': name, 'coach_image_url': image,
         }
 
     participants=fixture.get('participants') or []

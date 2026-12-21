@@ -87,7 +87,7 @@ def get_weekly_popular_players(db: Session, limit: int = DEFAULT_LIMIT, world_cu
             ORDER BY pd.id DESC
             LIMIT 1
         ) current_pd ON TRUE
-        LEFT JOIN enterprise_player_images epi
+        LEFT JOIN enterprise_player_portraits epi
           ON epi.player_id = pws.player_id
          AND epi.image_status = 'available'
         WHERE pws.week_start = DATE_TRUNC('week', NOW())::date

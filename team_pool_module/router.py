@@ -1,3 +1,4 @@
+from api_module.portraits import with_portraits
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from api_module.database import get_db
@@ -13,6 +14,7 @@ def options(payload: MatchAnalysisOptionsIn, user_id=Depends(require_auth), db: 
     return get_match_filter_options(db, payload.country, payload.league)
 
 @router.post("/search", response_model=list[TeamPoolSearchRow])
+@with_portraits
 def search(payload: TeamPoolSearchIn, user_id=Depends(require_auth), db: Session=Depends(get_db)):
     try:
         return search_team_pool(db, payload.team, payload.country, payload.league, payload.limit)
@@ -23,6 +25,7 @@ def search(payload: TeamPoolSearchIn, user_id=Depends(require_auth), db: Session
 
 
 @router.get("/teams/{team_id}", response_model=TeamPoolSearchRow)
+@with_portraits
 def team_card(team_id: int, user_id=Depends(require_auth), db: Session=Depends(get_db)):
     try:
         rows = search_team_pool(db, limit=1, team_id=team_id)

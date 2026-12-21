@@ -499,7 +499,7 @@ def hydrate_winner_images(db, result):
     ids = list({p['playerId'] for p in players})
     if not ids:
         return
-    images = dict(db.execute(text("SELECT player_id,image_url FROM enterprise_player_images WHERE player_id=ANY(CAST(:ids AS bigint[])) AND image_url IS NOT NULL AND image_status='available'"), {'ids': ids}).all())
+    images = dict(db.execute(text("SELECT player_id,image_url FROM enterprise_player_portraits WHERE player_id=ANY(CAST(:ids AS bigint[])) AND image_url IS NOT NULL AND image_status='available'"), {'ids': ids}).all())
     for player in players:
         player['imageUrl'] = images.get(player['playerId']) or player.get('imageUrl')
 
@@ -588,7 +588,7 @@ def player_profile(db, player_id):
     if row is None:
         return None
     content = dict(row['content'] or {})
-    image = db.execute(text("""SELECT image_url FROM enterprise_player_images
+    image = db.execute(text("""SELECT image_url FROM enterprise_player_portraits
         WHERE player_id=:pid AND image_status='available'"""), {'pid': player_id}).scalar()
     if image:
         content['image_url'] = image

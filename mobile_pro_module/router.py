@@ -2,6 +2,7 @@
 import hashlib
 import json
 import math
+from api_module.portraits import with_portraits
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import text
@@ -121,7 +122,7 @@ def inspect_player(db, payload):
     except ValueError as exc:
         raise HTTPException(404, 'Selected player not found') from exc
     metadata = dict(row['content'])
-    image = db.execute(text("SELECT image_url FROM enterprise_player_images WHERE player_id = :id AND image_status = 'available' LIMIT 1"), {'id': metadata.get('player_id')}).scalar()
+    image = db.execute(text("SELECT image_url FROM enterprise_player_portraits WHERE player_id = :id AND image_status = 'available' LIMIT 1"), {'id': metadata.get('player_id')}).scalar()
     if image:
         metadata['image_url'] = image
     values = {name: value for name, value in target_metrics(metadata).items() if math.isfinite(value) and value != 0}
@@ -169,6 +170,7 @@ def inspect(payload: InspectIn, user_id: int = Depends(require_auth), db: Sessio
 
 
 @router.post('/team-fit')
+@with_portraits
 def team_fit(payload: TeamRequest, user_id: int = Depends(require_auth), db: Session = Depends(get_db), accept_language: str | None = Header(default=None)):
     return credited(db, user_id, 'team-fit', payload, lambda: get_team_fit(db, payload, accept_language), language=accept_language)
 

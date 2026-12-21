@@ -241,7 +241,7 @@ def search_players(db: Session, filters: Dict[str, Any]) -> List[Dict[str, Any]]
     image_rows = db.execute(
         text("""
             SELECT player_id, image_url
-            FROM enterprise_player_images
+            FROM enterprise_player_portraits
             WHERE player_id = ANY(:provider_ids)
               AND image_status = 'available'
         """),
