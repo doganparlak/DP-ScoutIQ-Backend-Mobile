@@ -32,7 +32,7 @@ from api_module.utilities import (
     hash_pw, new_salt, now_iso, get_user_email_by_id, delete_user_everywhere, get_bearer_token, revoke_session,
     user_row_to_dict, require_auth, create_email_code, verify_email_code, send_email_code, to_long_roles, normalize_lang, get_user_language,
     session_exists_and_active, delete_chat_messages, split_response_parts, pick, send_reachout_email,
-    is_user_pro, plan_from_product_id
+    is_user_pro, plan_from_product_id, send_welcome_email
 )
 from api_module.payment_utilities import(
      verify_ios_subscription, verify_android_subscription, run_subscription_sync,
@@ -490,7 +490,8 @@ def request_signup_code(body: SignupCodeRequestIn, accept_language: str | None =
 
 
 @app.post("/auth/verify_signup_code")
-def verify_signup_code(body: VerifySignupIn, db: Session = Depends(get_db)):
+def verify_signup_code(body: VerifySignupIn, background_tasks: BackgroundTasks,
+                       accept_language: str | None = Header(default=None), db: Session = Depends(get_db)):
     email = body.email.strip()
     if body.referralCode and body.referralCode.strip():
         active_code(db, body.referralCode)
@@ -506,7 +507,8 @@ def verify_signup_code(body: VerifySignupIn, db: Session = Depends(get_db)):
     if not ps:
         raise HTTPException(status_code=400, detail="No pending signup for this email")
 
-    # Check if user already exists
+    # Use the same email lock as social registration.
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:email,0))"), {"email": email.lower()})
     already = db.execute(
         text("SELECT id FROM users WHERE lower(email) = lower(:e)"),
         {"e": email}
@@ -514,12 +516,13 @@ def verify_signup_code(body: VerifySignupIn, db: Session = Depends(get_db)):
 
     if not already:
         # Create user as Free by default
-        db.execute(text("""
+        signup_user_id = db.execute(text("""
             INSERT INTO users
             (email, password_hash, salt, dob, country, plan, favorites_json, created_at, language, newsletter)
             VALUES
             (:email, :ph, :salt, CAST(:dob AS date), :country, 'Free',
              CAST(:favs AS jsonb), NOW(), NULL, :newsletter)
+            RETURNING id
         """), {
             "email": ps["email"],
             "ph": ps["password_hash"],
@@ -528,11 +531,10 @@ def verify_signup_code(body: VerifySignupIn, db: Session = Depends(get_db)):
             "country": ps["country"],
             "favs": ps["favorites_json"],  # already jsonb
             "newsletter": bool(ps["newsletter"]),
-        })
-
-    signup_user_id = db.execute(text('SELECT id FROM users WHERE lower(email)=lower(:email)'), {'email': email}).scalar_one()
-    if not already:
+        }).scalar_one()
         attach_referral(db, signup_user_id, body.referralCode)
+    else:
+        signup_user_id = already["id"]
     reconcile_subscription(db, signup_user_id, allow_email_restore=True)
 
     # Cleanup staged signup
@@ -542,6 +544,8 @@ def verify_signup_code(body: VerifySignupIn, db: Session = Depends(get_db)):
     )
 
     db.commit()
+    if not already:
+        background_tasks.add_task(send_welcome_email, signup_user_id, body.uiLanguage or accept_language)
     return {"ok": True}
 
 

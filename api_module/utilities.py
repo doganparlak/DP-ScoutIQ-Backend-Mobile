@@ -4,9 +4,11 @@ from typing import Optional, Dict, Any, List, Literal
 from fastapi import Depends, Header, HTTPException
 from fastapi.security import OAuth2PasswordBearer
 import os, uuid, hashlib, json, datetime as dt
+import logging
 import random, smtplib
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from email_validator import EmailNotValidError, validate_email
 from datetime import datetime, timezone
 import re
 from sqlalchemy import text
@@ -385,36 +387,42 @@ def send_email_code(receiver_email: str, code: str, mail_type: str, lang: Option
         subject = "ScoutWise parola sıfırlama kodun" if is_tr else "Your ScoutWise password reset code"
         body = (
             "Merhaba,\n\n"
-            "Parolanı sıfırlamak için aşağıdaki 6 haneli kodu kullan:\n\n"
+            "ScoutWise hesabının parolasını sıfırlamak için aşağıdaki doğrulama kodunu kullan.\n\n"
             f"{code}\n\n"
-            "Kod 10 dakika içinde geçerliliğini yitirir.\n\n"
-            "Sevgiler,\nScoutWise Destek"
+            "Bu kod 10 dakika boyunca geçerlidir. Güvenliğin için kodunu kimseyle paylaşma.\n\n"
+            "Parola sıfırlama talebinde bulunmadıysan bu e-postayı dikkate almayabilirsin. "
+            "Mevcut parolan değişmeyecektir.\n\n"
+            "ScoutWise Ekibi"
         ) if is_tr else (
-            "Dear User,\n\n"
-            "Use this 6-digit code to reset your password:\n\n"
+            "Hi,\n\n"
+            "Use the verification code below to reset your ScoutWise account password.\n\n"
             f"{code}\n\n"
-            "The code expires in 10 minutes.\n\n"
-            "Best,\nScoutWise Support"
+            "This code is valid for 10 minutes. For your security, never share it with anyone.\n\n"
+            "If you didn’t request a password reset, you can safely ignore this email. "
+            "Your current password will remain unchanged.\n\n"
+            "The ScoutWise Team"
         )
 
     else:  # signup / verification
-        subject = "ScoutWise e-posta doğrulama kodun" if is_tr else "Your ScoutWise sign-up verification code"
+        subject = "ScoutWise e-posta doğrulama kodun" if is_tr else "Your ScoutWise email verification code"
         body = (
             "Merhaba,\n\n"
-            "E-posta adresini doğrulamak için aşağıdaki 6 haneli kodu kullan:\n\n"
+            "ScoutWise hesabını oluşturmak için aşağıdaki doğrulama kodunu kullan.\n\n"
             f"{code}\n\n"
-            "Kod 10 dakika içinde geçerliliğini yitirir.\n\n"
-            "Sevgiler,\nScoutWise Destek"
+            "Bu kod 10 dakika boyunca geçerlidir. Güvenliğin için kodunu kimseyle paylaşma.\n\n"
+            "Bu işlemi sen başlatmadıysan bu e-postayı dikkate almayabilirsin.\n\n"
+            "ScoutWise Ekibi"
         ) if is_tr else (
-            "Dear User,\n\n"
-            "Use this 6-digit code to verify your email:\n\n"
+            "Hi,\n\n"
+            "Use the verification code below to complete your ScoutWise registration.\n\n"
             f"{code}\n\n"
-            "The code expires in 10 minutes.\n\n"
-            "Best,\nScoutWise Support"
+            "This code is valid for 10 minutes. For your security, never share it with anyone.\n\n"
+            "If you didn’t request this code, you can safely ignore this email.\n\n"
+            "The ScoutWise Team"
         )
 
     msg = MIMEMultipart()
-    msg['From'] = se
+    msg['From'] = "no-reply@scoutwise.ai"
     msg['To'] = receiver_email
     msg['Subject'] = subject
     msg.attach(MIMEText(body, 'plain'))
@@ -431,6 +439,69 @@ def send_email_code(receiver_email: str, code: str, mail_type: str, lang: Option
             server.quit()
         except:
             pass
+
+
+def send_welcome_email(user_id: int, lang: str | None = None, *, apple_private: bool = False) -> None:
+    """Look up the committed account and send its welcome message after registration."""
+    if apple_private:
+        return
+    try:
+        with SessionLocal() as db:
+            email = get_user_email_by_id(db, user_id)
+        if not email or not email.strip():
+            return
+        recipient = validate_email(email.strip(), check_deliverability=False).normalized
+        if recipient.casefold().endswith("@privaterelay.appleid.com"):
+            return
+
+        if normalize_lang(lang) == "tr":
+            subject = "ScoutWise’a hoş geldin!"
+            body = (
+                "Merhaba,\n\n"
+                "ScoutWise’a hoş geldin! Profesyonel futbol analizi artık cebinde.\n\n"
+                "ScoutWise ile profesyonel seviyede oyuncu, takım ve maç raporlarını doğrudan telefonundan oluşturabilirsin. "
+                "Yeni yetenekler keşfet, oyuncuları ve takımları karşılaştır, lig analizleriyle sezonun öne çıkan "
+                "performanslarını incele.\n\n"
+                "Bugün sence hangi maç sürpriz bir sonuçla bitecek? Yapay zekâ destekli maç öngörüleriyle kendi tahminlerini "
+                "karşılaştır, maç öncesi ve sonrası raporlarla sahada yaşananların arkasındaki verileri keşfet.\n\n"
+                "Biraz rekabete var mısın? Skor Tahmin Ligi ve Oyuncu Keşif Ligi’nde diğer futbolseverlerle yarış, "
+                "futbol bilgini göster ve sıralamada yüksel.\n\n"
+                "Daha fazlasını isteyenler için PLUS ve PRO ile daha derinlemesine analizler, "
+                "gelişmiş raporlar ve profesyonel analiz araçları seni bekliyor.\n\n"
+                "Keyifli kullanımlar,\nScoutWise Ekibi"
+            )
+        else:
+            subject = "Welcome to ScoutWise!"
+            body = (
+                "Hi,\n\n"
+                "Welcome to ScoutWise! Professional football analysis is now in your pocket.\n\n"
+                "With ScoutWise, you can create professional player, team and match reports right from your phone. "
+                "Discover new talent, compare players and teams, and explore the season’s standout performances "
+                "with league analysis.\n\n"
+                "Which match do you think will end in a surprise today? Compare your predictions with AI-powered "
+                "match forecasts and use pre-match and post-match reports to explore the data behind what happens "
+                "on the pitch.\n\n"
+                "Up for some competition? Take on other football fans in the Score Prediction League and Player Discovery League, "
+                "show what you know about football, and climb the rankings.\n\n"
+                "For those who want to go further, PLUS and PRO offer deeper analysis, advanced reports "
+                "and professional analysis tools.\n\n"
+                "Enjoy ScoutWise,\nThe ScoutWise Team"
+            )
+        msg = MIMEText(body, "plain", "utf-8")
+        msg["From"] = "onboarding@scoutwise.ai"
+        msg["To"] = recipient
+        msg["Subject"] = subject
+
+        smtp = settings["email"]
+        account = smtp["sender_email"]
+        with smtplib.SMTP(smtp["smtp_server"], smtp["smtp_port"], timeout=10) as server:
+            server.starttls()
+            server.login(account, smtp["sender_password"])
+            server.sendmail(account, recipient, msg.as_string())
+    except EmailNotValidError:
+        return
+    except Exception as exc:
+        logging.getLogger(__name__).warning("Welcome email failed for user %s (%s)", user_id, type(exc).__name__)
 
 
 def to_long_roles(maybe_short_or_long_list):

@@ -53,7 +53,10 @@ def verify_identity(provider, token, audience, nonce=None):
         if not isinstance(claims['sub'], str) or not claims['sub'] or len(claims['sub']) > 255:
             raise ValueError('Invalid subject')
         verified = claims.get('email_verified') in (True, 'true')
-        return {'subject': claims['sub'], 'email': claims.get('email') if verified else None}
+        identity = {'subject': claims['sub'], 'email': claims.get('email') if verified else None}
+        if provider == 'apple' and claims.get('is_private_email') in (True, 'true'):
+            identity['is_private_email'] = True
+        return identity
     except jwt.PyJWKClientConnectionError as exc:
         raise HTTPException(503, 'Sign-in provider is temporarily unavailable. Please try again.') from exc
     except (jwt.PyJWTError, ValueError, TypeError, KeyError) as exc:

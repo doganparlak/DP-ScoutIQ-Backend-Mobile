@@ -7,7 +7,7 @@ import secrets
 from typing import Literal
 from urllib.parse import parse_qs, urlencode
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import text
@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from api_module.auth_session import authenticated_session
 from api_module.database import get_db
 from api_module.social_tokens import apple_exchange, setting, verify_identity
-from api_module.utilities import hash_pw, require_auth
+from api_module.utilities import hash_pw, require_auth, send_welcome_email
 from api_module.referrals import attach_referral
 
 router = APIRouter(tags=['social-auth'])
@@ -189,6 +189,8 @@ def exchange(body: ExchangeIn, db: Session = Depends(get_db)):
         exchanged = apple_exchange(body.authorizationCode, flow['client_id'], flow['nonce'])
         if exchanged['subject'] != identity['subject']:
             raise HTTPException(401, 'Apple identity mismatch')
+        if identity.get('is_private_email'):
+            exchanged['is_private_email'] = True
         identity = exchanged
     # Re-lock after network verification and reject simultaneous/replayed exchanges.
     flow = flow_row(db, body.challenge)
@@ -261,7 +263,7 @@ def link_existing(body: LinkIn, db: Session = Depends(get_db)):
 
 
 @router.post('/auth/social/register')
-def register(body: RegisterIn, db: Session = Depends(get_db)):
+def register(body: RegisterIn, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
     flow = flow_row(db, body.challenge, verified=True)
     if flow['connect_user_id'] is not None:
         raise HTTPException(400, 'Invalid registration request')
@@ -290,10 +292,12 @@ def register(body: RegisterIn, db: Session = Depends(get_db)):
         result = authenticated_session(db, user_id, body.uiLanguage)
         consume(db, body.challenge)
         db.commit()
-        return {'status': 'authenticated', **result}
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(409, 'This account already exists. Please link or sign in again.') from exc
+    background_tasks.add_task(send_welcome_email, user_id, body.uiLanguage,
+                              apple_private=flow['provider'] == 'apple' and identity.get('is_private_email') in (True, 'true'))
+    return {'status': 'authenticated', **result}
 
 
 @router.get('/me/identities')

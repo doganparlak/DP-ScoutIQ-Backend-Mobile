@@ -153,6 +153,7 @@ class VerifySignupIn(BaseModel):
   email: EmailStr
   code: str
   referralCode: Optional[str] = Field(default=None, max_length=64)
+  uiLanguage: Literal["en", "tr"] | None = None
 
 class SetNewPasswordIn(BaseModel):
     email: EmailStr
