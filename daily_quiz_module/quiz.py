@@ -19,7 +19,8 @@ from dotenv import load_dotenv
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from chatbot_module.metrics import ALLOWED_METRICS, POSITIVE_METRICS
+from api_module.chat_model import LUNA_6
+from daily_quiz_module.metrics import ALLOWED_METRICS, POSITIVE_METRICS
 from api_module.community import community_available, save_community_nickname
 from daily_quiz_module.league import calendar, membership, weekly_ranking
 from daily_quiz_module.prompts import DAILY_SCOUT_FALLBACK_STRATEGIES, DAILY_SCOUT_QUIZ_PROMPT, DAILY_SCOUT_THEMES
@@ -38,7 +39,7 @@ METADATA_SKIP = {
 
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 OPENAI_API_BASE = os.getenv("OPENAI_API_BASE", "https://api.openai.com/v1").rstrip("/")
-OPENAI_CHAT_MODEL = os.getenv("OPENAI_CHAT_MODEL", "gpt-5.6-luna")
+OPENAI_CHAT_MODEL = os.getenv("OPENAI_CHAT_MODEL", LUNA_6)
 QUIZ_LLM_TIMEOUT_SECONDS = float(os.getenv("DAILY_SCOUT_LLM_TIMEOUT_SECONDS", "20"))
 
 
@@ -213,7 +214,7 @@ def _quiz_llm_decision(summaries: List[Dict[str, Any]], theme: Dict[str, Any]) -
 
     body = {
         "model": OPENAI_CHAT_MODEL,
-        "temperature": 0.35,
+        **({} if OPENAI_CHAT_MODEL == LUNA_6 else {"temperature": 0.35}),
         "messages": [
             {"role": "system", "content": DAILY_SCOUT_QUIZ_PROMPT},
             {

@@ -324,13 +324,13 @@ def discover_players(db,user_id,payload,language):
         entry['metrics'] = player_metrics(entry['row']['content'])
     required=min(MAX_DISCOVERY_PLAYERS,len(shortlist),MAX_DISCOVERY_PLAYERS-len(set(payload.excludedPlayerKeys)))
     evidence={'output_language':normalize_lang(language),'description':payload.description,'strategy':strategy,'useWeights':payload.useWeights,'weights':payload.weights if payload.useWeights else {},'groupWeights':payload.groupWeights if payload.useWeights else {},'required_count':required,'shortlist':[{'playerId':int(entry['row']['id']),'name':entry['row']['content'].get('player_name'),'team':entry['row']['content'].get('team_name'),'age':entry['row']['content'].get('age'),'roles':sorted(entry['roles']),'matchedRole':entry['matchedRole'],'shortlistRank':index+1,'metrics':entry['metrics'],'contextMetrics':{key:value for key,value in player_metrics(entry['row']['content'],include_context=True).items() if key in CONTEXT_METRICS}} for index,entry in enumerate(shortlist)]}
-    from chatbot_module.chatbot import CHAT_LLM
+    from mobile_pro_module.llm import PRO_LLM
     valid={int(entry['row']['id']):entry['row'] for entry in shortlist}
     selection_model = create_model('MobileDiscoverySelection', __base__=Selection,
         playerIds=(list[Literal[tuple(valid)]], Field(min_length=required, max_length=required)))
     for attempt in range(2):
         try:
-            result=CHAT_LLM.with_structured_output(selection_model).invoke([('system',PROMPT),('human',json.dumps(evidence,ensure_ascii=False))])
+            result=PRO_LLM.with_structured_output(selection_model).invoke([('system',PROMPT),('human',json.dumps(evidence,ensure_ascii=False))])
             result=result if isinstance(result,selection_model) else selection_model.model_validate(result.model_dump() if isinstance(result,BaseModel) else result)
             ids=result.playerIds
             if len(ids)!=required or len(set(ids))!=required or any(pid not in valid for pid in ids):raise ValueError('Invalid selection')

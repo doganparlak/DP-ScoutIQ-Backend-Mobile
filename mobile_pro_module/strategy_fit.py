@@ -97,12 +97,12 @@ def strategy_fit(db, user_id, payload, language):
     if not available:
         raise HTTPException(status_code=422, detail='Player metrics unavailable')
     evidence = {'output_language': 'Turkish' if normalize_lang(language) == 'tr' else 'English', 'strategy': strategy, 'player': metadata.get('player_name') or metadata.get('name'), 'roles': eligible_roles(metadata), 'metrics': available, 'metric_categories': metric_families(available)}
-    from chatbot_module.chatbot import CHAT_LLM
+    from mobile_pro_module.llm import PRO_LLM
     evidence['discovery_context'] = payload.discoveryContext.model_dump() if payload.discoveryContext else None
     stage = 'generation'
     try:
         output = strategy_insight_model(available)
-        result = generate_grounded(CHAT_LLM, output, [('system', PROMPT + CLASSIFICATION_GUIDANCE + (DISCOVERY_CONTEXT_PROMPT if payload.discoveryContext is not None else '')), ('human', json.dumps(evidence, ensure_ascii=False))], evidence)
+        result = generate_grounded(PRO_LLM, output, [('system', PROMPT + CLASSIFICATION_GUIDANCE + (DISCOVERY_CONTEXT_PROMPT if payload.discoveryContext is not None else '')), ('human', json.dumps(evidence, ensure_ascii=False))], evidence)
         result = result if isinstance(result, output) else output.model_validate(result.model_dump() if isinstance(result, BaseModel) else result)
         stage = 'evidence_validation'
         values = resolve_insights(result, available)
@@ -112,7 +112,7 @@ def strategy_fit(db, user_id, payload, language):
             if requirement['limitation'].strip():
                 narratives[f'limitation_{index}'] = requirement['limitation']
         stage = 'word_limit'
-        shortened = enforce_fit_word_limit(CHAT_LLM, narratives, normalize_lang(language) or 'en')
+        shortened = enforce_fit_word_limit(PRO_LLM, narratives, normalize_lang(language) or 'en')
         for key in ('summary', 'overall', 'recommendation'):
             values[key] = shortened[key]
         for index, requirement in enumerate(values['requirements']):

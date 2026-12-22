@@ -10,7 +10,6 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email_validator import EmailNotValidError, validate_email
 from datetime import datetime, timezone
-import re
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from collections.abc import Mapping
@@ -44,48 +43,11 @@ settings: Dict[str, Any] = {
         "smtp_port": int(os.environ.get("SMTP_PORT", "587")),
     }
 }
-IMG_TAG = re.compile(r'<img[^>]+src="([^"]+)"[^>]*>', re.IGNORECASE)
-HTMLY_RE = re.compile(r'</?(table|thead|tbody|tr|td|th|ul|ol|li|div|p|h[1-6]|span)\b', re.IGNORECASE)
 DB_FILE = "supabase://postgres"
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 # --- DB helpers ---
 def get_db() -> Session:
     return SessionLocal()
-
-def append_chat_message(db: Session, session_token: str, role: str, content: str) -> None:
-    db.execute(
-        text("""
-        INSERT INTO chat_messages (session_token, role, content, created_at)
-        VALUES (:token, :role, :content, :ts)
-        """),
-        {"token": session_token, "role": role, "content": content, "ts": now_iso()}
-    )
-    db.commit()
-
-def delete_chat_messages(db: Session, session_token: str) -> None:
-    db.execute(text("DELETE FROM chat_messages WHERE session_token = :t"), {"t": session_token})
-    db.commit()
-
-def load_chat_messages(db: Session, session_token: str) -> List[Dict[str, str]]:
-    rows = db.execute(
-        text("""
-        SELECT role, content
-        FROM chat_messages
-        WHERE session_token = :t
-        ORDER BY id ASC
-        """),
-        {"t": session_token}
-    ).mappings().all()
-    return [{"role": r["role"], "content": r["content"]} for r in rows]
-
-
-def session_exists_and_active(db: Session, session_id: str) -> bool:
-    row = db.execute(
-        text("SELECT 1 FROM sessions WHERE token = :t AND ended_at IS NULL"),
-        {"t": session_id}
-    ).first()
-    return row is not None
-
 
 # --- utilities ---
 def hash_pw(password: str, salt: str) -> str:
@@ -540,75 +502,6 @@ def normalize_lang(value: Optional[str]) -> Optional[str]:
 def get_user_language(db: Session, user_id: int) -> Optional[str]:
     row = db.execute(text("SELECT language FROM users WHERE id = :id"), {"id": user_id}).mappings().first()
     return (row["language"] or None) if row else None
-
-def set_session_language(db: Session, token: str, lang: Optional[str]) -> None:
-    db.execute(text("UPDATE sessions SET language = :l WHERE token = :t"), {"l": lang, "t": token})
-    db.commit()
-
-def get_session_language(db: Session, token: str) -> Optional[str]:
-    row = db.execute(
-        text("SELECT language FROM sessions WHERE token = :t AND ended_at IS NULL"),
-        {"t": token}
-    ).mappings().first()
-    return row["language"] if row and row["language"] else None
-
-def mark_session_started(db: Session, token: str, user_id: int, lang: Optional[str]) -> None:
-    # Postgres doesn't have INSERT OR REPLACE; emulate with upsert:
-    db.execute(
-        text("""
-        INSERT INTO sessions (token, user_id, language, created_at, ended_at)
-        VALUES (:t, :uid, :l, COALESCE(
-            (SELECT created_at FROM sessions WHERE token = :t),
-            :now
-        ), NULL)
-        ON CONFLICT (token) DO UPDATE
-        SET user_id = EXCLUDED.user_id,
-            language = EXCLUDED.language,
-            ended_at = NULL
-        """),
-        {"t": token, "uid": user_id, "l": lang, "now": now_iso()}
-    )
-    db.commit()
-
-def mark_session_ended(db: Session, token: str) -> None:
-    db.execute(text("UPDATE sessions SET ended_at = :now WHERE token = :t"),
-               {"now": now_iso(), "t": token})
-    db.commit()
-
-# === SPLIT RESPONSE PARTS TOOL ===
-
-def split_response_parts(html: str):
-    """
-    Split assistant HTML into parts: text, image, and html (tables/divs).
-    Images are isolated; chunks that have HTML tags (e.g., <table>) are marked as 'html'
-    so the frontend renders them directly (no streaming).
-    """
-    parts = []
-    pos = 0
-    html = html or ""
-
-    for m in IMG_TAG.finditer(html):
-        start, end = m.start(), m.end()
-        if start > pos:
-            chunk = html[pos:start].strip()
-            if chunk:
-                if HTMLY_RE.search(chunk):
-                    parts.append({"type": "html", "html": chunk})   # NEW
-                else:
-                    parts.append({"type": "text", "html": chunk})
-        src = m.group(1)
-        parts.append({"type": "image", "src": src})
-        pos = end
-
-    if pos < len(html):
-        tail = html[pos:].strip()
-        if tail:
-            if HTMLY_RE.search(tail):
-                parts.append({"type": "html", "html": tail})        # NEW
-            else:
-                parts.append({"type": "text", "html": tail})
-
-    return parts
 
 # === USER PLAN CHECK ====
 def is_user_pro(db: Session, user_id: int) -> bool:

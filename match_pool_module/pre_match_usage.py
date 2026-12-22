@@ -7,6 +7,7 @@ Maç Önü Analizi as the report sections are introduced.
 
 from __future__ import annotations
 
+from api_module.chat_model import LUNA_6, create_chat_model
 from report_module.penalty_xg import PENALTY_XG, penalty_xg_sample, penalty_xg_average
 
 from report_module.terminology import FOOTBALL_TERMINOLOGY_GUIDANCE
@@ -1094,9 +1095,8 @@ def _pre_match_momentum_perspectives(
         for usage, team in zip(usages, teams)
     ]
     try:
-        from langchain_openai import ChatOpenAI
-        response = ChatOpenAI(
-            model=os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", "gpt-5.6-luna")),
+        response = create_chat_model(
+            model=os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", LUNA_6)),
             api_key=os.environ["OPENAI_API_KEY"], temperature=0.2, timeout=180, max_retries=1,
         ).invoke([
             ("system", "You are ScoutWise's senior pre-match football analyst. Return only valid JSON with exactly: {\"teams\": {\"team_id\": \"text\", ...}, \"match_outlook\": \"text\"}. Write one concise 25-40 word evidence-led interpretation per team from 10-minute net-pressure and goal patterns, plus one 25-40 word match-outlook sentence identifying likely pressure windows for the upcoming match. Use the requested language. Interpret, do not merely list data. No markdown, headings, bullets, leading dashes, invented certainty, or the Turkish word 'örneklem'." + FOOTBALL_TERMINOLOGY_GUIDANCE),
@@ -1132,25 +1132,38 @@ def _pre_match_team_analysis(usages, teams, lang, strict=False, include_locked=T
     plans = {str(team['id']): {'strategy': None} for team in teams}
     if len(evidence) == 2 and os.getenv('OPENAI_API_KEY'):
         try:
-            from langchain_openai import ChatOpenAI
-            response = ChatOpenAI(
-                model=os.getenv('OPENAI_MATCH_REPORT_MODEL', os.getenv('OPENAI_REPORT_MODEL', 'gpt-5.6-luna')),
+            model = create_chat_model(
+                model=os.getenv('OPENAI_MATCH_REPORT_MODEL', os.getenv('OPENAI_REPORT_MODEL', LUNA_6)),
                 api_key=os.environ['OPENAI_API_KEY'], temperature=0.2, timeout=180, max_retries=1,
-            ).invoke([
-                ('system', 'Return only a JSON object keyed by the supplied team IDs, each with exactly one strategy string. '
+            )
+            messages = [
+                ('system', 'Return only a JSON object keyed by the supplied team IDs, each value an object with exactly one field named strategy containing a string. '
                  'Write a 23–30 word opponent-specific match plan in the requested language, explicitly naming the other team. '
                  'Recommend two tactical actions grounded in the supplied recent evidence and respect each team’s upcoming home or away context. '
                  'Omit numbers, statistics, metric names, markdown and invented tactics or facts. '
                  'Use formal analytical recommendations in Turkish and avoid direct commands or the word örneklem.'
                  + FOOTBALL_TERMINOLOGY_GUIDANCE),
                 ('human', f'Language: {lang}\nTeam evidence: {json.dumps(evidence, ensure_ascii=False, default=str)}'),
-            ])
-            parsed = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", str(response.content or "").strip(), flags=re.I))
-            for key in plans:
-                plan = parsed[key]['strategy']
-                if not isinstance(plan, str) or not plan.strip():
-                    raise ValueError('Incomplete opponent plan')
-                plans[key]['strategy'] = plan.strip()
+            ]
+            for attempt in range(2):
+                response = model.invoke(messages)
+                try:
+                    parsed = json.loads(re.sub(r"^```(?:json)?\s*|\s*```$", "", str(response.content or "").strip(), flags=re.I))
+                    if not isinstance(parsed, dict) or parsed.keys() != plans.keys():
+                        raise ValueError('Expected one opponent plan for each supplied team ID')
+                    result = {}
+                    for key, entry in parsed.items():
+                        plan = entry.get('strategy') if isinstance(entry, dict) else entry
+                        if not isinstance(plan, str) or not plan.strip():
+                            raise ValueError('Incomplete opponent plan')
+                        result[key] = {'strategy': plan.strip()}
+                except ValueError:
+                    if attempt:
+                        raise
+                    messages.append(('human', f'Return valid JSON only, with both team IDs ({", ".join(plans)}) and one nonempty strategy string for each.'))
+                else:
+                    plans = result
+                    break
         except Exception as exc:
             if strict:
                 raise ValueError('Analysis generation failed') from exc

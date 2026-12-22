@@ -102,7 +102,7 @@ Use ONLY the provided metric keys in the structured response, never translate ke
 
 
 def league_fit_insights(db, payload, language, *, context=None):
-    from chatbot_module.chatbot import CHAT_LLM
+    from mobile_pro_module.llm import PRO_LLM
     context = context if context is not None else league_fit_data(db, payload)
     output = league_insight_model(payload.categories)
     evidence = {'output_language': 'Turkish' if normalize_lang(language) == 'tr' else 'English', 'player': context['playerName'], 'league': context['league']['content']['league_name'], 'roles': context['roles'], 'cohortPlayers': context['league']['content']['player_count'], 'metric_value_order': ['candidate', 'positional league average'], 'categories': [c.model_dump() for c in payload.categories]}
@@ -113,7 +113,7 @@ def league_fit_insights(db, payload, language, *, context=None):
     evidence['discovery_context'] = payload.discoveryContext.model_dump() if payload.discoveryContext else None
     stage = 'generation'
     try:
-        result = generate_grounded(CHAT_LLM, output, [('system', PROMPT + (FIXED_VERDICT_GUIDANCE if verdict else '') + (DISCOVERY_CONTEXT_PROMPT if payload.discoveryContext is not None else '')), ('human', json.dumps(evidence, ensure_ascii=False))], evidence)
+        result = generate_grounded(PRO_LLM, output, [('system', PROMPT + (FIXED_VERDICT_GUIDANCE if verdict else '') + (DISCOVERY_CONTEXT_PROMPT if payload.discoveryContext is not None else '')), ('human', json.dumps(evidence, ensure_ascii=False))], evidence)
         result = result if isinstance(result, output) else output.model_validate(result)
         values = result.model_dump()
         stage = 'evidence_validation'
@@ -129,7 +129,7 @@ def league_fit_insights(db, payload, language, *, context=None):
         narratives = {'overall': values['overall'], 'recommendation': values['recommendation']}
         narratives.update({category['key']: category['text'] for category in categories})
         stage = 'word_limit'
-        shortened = enforce_fit_word_limit(CHAT_LLM, narratives, normalize_lang(language) or 'en')
+        shortened = enforce_fit_word_limit(PRO_LLM, narratives, normalize_lang(language) or 'en')
         values.update({key: shortened[key] for key in ('overall', 'recommendation')})
         for category in categories:
             category['text'] = shortened[category['key']]

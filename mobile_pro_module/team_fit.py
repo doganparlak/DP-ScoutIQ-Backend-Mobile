@@ -306,7 +306,7 @@ def metric_families(values):
 
 
 def get_team_fit(db, payload: TeamFitIn, accept_language):
-    from chatbot_module.chatbot import CHAT_LLM
+    from mobile_pro_module.llm import PRO_LLM
     lang = normalize_lang(accept_language) or 'en'
     try:
         metadata = _fetch_player_metadata(db, str(payload.playerId))['content']
@@ -403,7 +403,7 @@ def get_team_fit(db, payload: TeamFitIn, accept_language):
     try:
         output_model = team_fit_insight_model(candidate_stats, team_stats, peers, classify=verdict is None)
         verdict_guidance = FIXED_VERDICT_GUIDANCE if verdict else CLASSIFICATION_GUIDANCE
-        result = generate_grounded(CHAT_LLM, output_model, [('system', PROMPT + verdict_guidance + (DISCOVERY_CONTEXT_PROMPT if payload.discoveryContext is not None else '')), ('human', json.dumps(evidence, ensure_ascii=False))], evidence)
+        result = generate_grounded(PRO_LLM, output_model, [('system', PROMPT + verdict_guidance + (DISCOVERY_CONTEXT_PROMPT if payload.discoveryContext is not None else '')), ('human', json.dumps(evidence, ensure_ascii=False))], evidence)
         result = result if isinstance(result, output_model) else output_model.model_validate(result)
         stage = 'evidence_validation'
         response = build_result(result, candidate_stats, team_stats, peers, evidence['player']['name'], evidence['team']['name'])
@@ -413,7 +413,7 @@ def get_team_fit(db, payload: TeamFitIn, accept_language):
                       'recommendation': insights['recommendation']['text']}
         narratives.update({f'peer_{index}': peer['text'] for index, peer in enumerate(insights['peers'])})
         stage = 'word_limit'
-        shortened = enforce_fit_word_limit(CHAT_LLM, narratives, lang)
+        shortened = enforce_fit_word_limit(PRO_LLM, narratives, lang)
         insights['overall'] = shortened['overall']
         for key in ('fit', 'recommendation'):
             insights[key]['text'] = shortened[key]

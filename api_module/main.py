@@ -7,9 +7,6 @@ from api_module.report_access import report_tier, player_section_ready, rewarded
 from report_module.phases import with_phase_distributions
 # api_module/main.py
 from typing import Optional, Dict, Any, List
-import time
-from uuid import uuid4
-from api_module.chat_trial import reserve_message, finish_message, refund_message
 from fastapi import FastAPI, HTTPException, Depends, Header, status, Response, Request, Body, BackgroundTasks, Query as FastAPIQuery
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
@@ -21,17 +18,15 @@ from report_module.identity import report_sportmonks_id, fetch_report_player, ow
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 
-from chatbot_module.chatbot_agentic import answer_question
 from mobile_pro_module.router import router as mobile_pro_router
 from score_prediction_module.router import router as score_prediction_router
 from daily_quiz_module.league import router as discovery_league_router
-from chatbot_module.tools_agentic import ensure_player_position_label_cache
 from report_module.report import build_report_foundation, complete_report_foundation, complete_report_section, generate_report_content, normalize_mobile_report_format, SCOUT_REPORT_VERSION, LAZY_SCOUT_REPORT_VERSION
 # import our refactored pieces
 from api_module.utilities import (
     hash_pw, new_salt, now_iso, get_user_email_by_id, delete_user_everywhere, get_bearer_token, revoke_session,
     user_row_to_dict, require_auth, create_email_code, verify_email_code, send_email_code, to_long_roles, normalize_lang, get_user_language,
-    session_exists_and_active, delete_chat_messages, split_response_parts, pick, send_reachout_email,
+    pick, send_reachout_email,
     is_user_pro, plan_from_product_id, send_welcome_email
 )
 from api_module.payment_utilities import(
@@ -47,7 +42,7 @@ from api_module.database import get_db, SessionLocal, engine
 from api_module.referrals import router as referrals_router, active_code, attach_referral
 from api_module.models import (
     SignUpIn, LoginIn, LoginOut, ProfileOut, ProfilePatch, SetNewPasswordIn,
-    PasswordResetRequestIn, VerifyResetIn, VerifySignupIn, SignupCodeRequestIn, ChatIn,
+    PasswordResetRequestIn, VerifyResetIn, VerifySignupIn, SignupCodeRequestIn,
     FavoritePlayerIn, FavoritePlayerOut, ReachOutIn, PlanUpdateIn, IAPActivateIn, 
     ScoutingReportIn, ScoutingReportOut, ConsentPatch, PlayerPoolSearchIn,
     PlayerPoolSearchRow, PlayerPoolFilterOptionsOut, PlayerPoolPotentialOut,
@@ -74,7 +69,7 @@ from daily_quiz_module.quiz import (
     skip_daily_challenge,
     submit_daily_answer,
 )
-from tutorial_module.tutorial import tutorial_chat_response, tutorial_yamal_scouting_report
+from tutorial_module.tutorial import tutorial_yamal_scouting_report
 
 import hmac, uuid, json, re, os
 import datetime as dt
@@ -146,7 +141,6 @@ def ensure_favorite_players_columns() -> None:
         db.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS tutorial_completed BOOLEAN NOT NULL DEFAULT FALSE"))
         db.execute(text("ALTER TABLE favorite_players ADD COLUMN IF NOT EXISTS league TEXT"))
         db.execute(text("ALTER TABLE favorite_players ADD COLUMN IF NOT EXISTS form INTEGER CHECK (form BETWEEN 0 AND 100)"))
-        ensure_player_position_label_cache(db)
         db.commit()
     finally:
         db.close()
@@ -563,171 +557,6 @@ def delete_me(user_id: int = Depends(require_auth), db: Session = Depends(get_db
     except Exception:
         raise HTTPException(status_code=500, detail="Could not delete account")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-# --- chat ---
-def _chat_session_label(session_id: str) -> str:
-    if not session_id:
-        return "default"
-    if len(session_id) <= 10:
-        return session_id
-    return f"{session_id[:6]}...{session_id[-4:]}"
-
-
-def _attach_chat_player_images(db: Session, payload: Dict[str, Any]) -> Dict[str, Any]:
-    players = payload.get("players") if isinstance(payload, dict) else None
-    if not isinstance(players, list):
-        return payload
-    for player in players:
-        if not isinstance(player, dict):
-            continue
-        meta = player.setdefault("meta", {})
-        if not isinstance(meta, dict):
-            continue
-        pool_id = str(player.get("id") or "").strip()
-        provider_id = sportmonks_id(meta.get("sportmonksId") or meta.get("player_id"))
-        name = str(player.get("name") or "").strip()
-        team = str(meta.get("team") or meta.get("team_name") or "").strip()
-        row = db.execute(
-            text("""
-                SELECT
-                    CASE
-                        WHEN COALESCE(pd.metadata->>'player_id', '') ~ '^[0-9]+([.]0+)?$'
-                        THEN trunc((pd.metadata->>'player_id')::numeric)::bigint
-                        ELSE NULL
-                    END AS sportmonks_id,
-                    epi.image_url
-                FROM player_data pd
-                LEFT JOIN enterprise_player_portraits epi
-                  ON epi.player_id = CASE
-                      WHEN COALESCE(pd.metadata->>'player_id', '') ~ '^[0-9]+([.]0+)?$'
-                      THEN trunc((pd.metadata->>'player_id')::numeric)::bigint
-                      ELSE NULL
-                  END
-                 AND epi.image_status = 'available'
-                WHERE (:pool_id <> '' AND pd.id::text = :pool_id)
-                   OR (:provider_id IS NOT NULL AND
-                       COALESCE(pd.metadata->>'player_id', '') ~ '^[0-9]+([.]0+)?$' AND
-                       trunc((pd.metadata->>'player_id')::numeric) = :provider_id)
-                   OR (:name <> '' AND
-                       lower(trim(COALESCE(pd.metadata->>'player_name', pd.metadata->>'name', ''))) = lower(:name)
-                       AND (:team = '' OR lower(trim(COALESCE(pd.metadata->>'team_name', pd.metadata->>'team', ''))) = lower(:team)))
-                ORDER BY CASE WHEN pd.id::text = :pool_id THEN 0 ELSE 1 END, pd.id DESC
-                LIMIT 1
-            """),
-            {"pool_id": pool_id, "provider_id": provider_id, "name": name, "team": team},
-        ).mappings().first()
-        if row:
-            resolved_provider_id = sportmonks_id(row.get("sportmonks_id"))
-            if resolved_provider_id is not None:
-                meta["sportmonksId"] = resolved_provider_id
-            if row.get("image_url"):
-                meta["imageUrl"] = str(row["image_url"]).strip()
-    return payload
-
-
-@app.post("/chat")
-async def chat(body: ChatIn,
-               user_id: int = Depends(require_auth),
-               accept_language: str | None = Header(default=None),
-               db: Session = Depends(get_db)) -> Dict[str, Any]:
-    if body.tutorial_mode:
-        raise HTTPException(403, "CHAT_TUTORIAL_PREVIEW")
-    if not body.message.strip():
-        raise HTTPException(422, "Message cannot be empty")
-    if is_user_pro(db, user_id):
-        response = await _chat_response(body, user_id, accept_language, db)
-        return {**response, "freeChatMessagesRemaining": None}
-    request_id = body.request_id or str(uuid4())
-    cached = reserve_message(db, user_id, request_id, body.message,
-                             body.session_id or "default", body.strategy)
-    if cached is not None:
-        return cached
-    try:
-        response = await _chat_response(body, user_id, accept_language, db)
-        return finish_message(db, user_id, request_id, response)
-    except BaseException:
-        refund_message(db, user_id, request_id)
-        raise
-
-
-async def _chat_response(body: ChatIn, user_id: int, accept_language, db: Session):
-    started_at = time.perf_counter()
-    session_id = body.session_id or "default"
-    session_label = _chat_session_label(session_id)
-
-    header_lang = normalize_lang(accept_language)
-    user_lang = normalize_lang(get_user_language(db, user_id))
-    lang = header_lang or user_lang or "en"
-    try:
-        if not session_exists_and_active(db, session_id):
-            db.execute(
-                text("""
-                INSERT INTO sessions (token, user_id, language, created_at, ended_at)
-                VALUES (:t, :uid, :l, :ts, NULL)
-                ON CONFLICT (token) DO UPDATE
-                SET user_id = EXCLUDED.user_id,
-                    language = EXCLUDED.language,
-                    ended_at = NULL
-                """),
-                {"t": session_id, "uid": user_id, "l": lang, "ts": now_iso()}
-            )
-            db.commit()
-        else:
-            db.execute(
-                text("UPDATE sessions SET language = :l WHERE token = :t AND ended_at IS NULL"),
-                {"l": lang, "t": session_id}
-            )
-            db.commit()
-    except Exception as exc:
-        elapsed_ms = int((time.perf_counter() - started_at) * 1000)
-        logger.warning("%s", "[mobile_chat] event=session_prepare_error "
-            f"session={session_label} elapsed_ms={elapsed_ms} "
-            f"error_type={type(exc).__name__} error={str(exc)[:180]}")
-        raise
-
-    try:
-        result = answer_question(
-            body.message,
-            session_id=session_id,
-            strategy=body.strategy,
-        )
-    except Exception as exc:
-        elapsed_ms = int((time.perf_counter() - started_at) * 1000)
-        logger.warning("%s", "[mobile_chat] event=answer_question_error "
-            f"session={session_label} elapsed_ms={elapsed_ms} "
-            f"error_type={type(exc).__name__} error={str(exc)[:180]}")
-        raise
-
-    answer_text = (result.get("answer") or "").strip()
-    payload = result.get("data") or {"players": []}
-    if isinstance(payload, dict):
-        payload = _attach_chat_player_images(db, payload)
-
-    response_parts = split_response_parts(answer_text)
-    return {
-        "response": answer_text,
-        "data": payload,
-        "response_parts": response_parts,
-    }
-
-@app.post("/reset")
-async def reset(session_id: str, db: Session = Depends(get_db)) -> Dict[str, Any]:
-    """
-    Ends a chat: drops persisted history and marks the session ended.
-    Next message with the same session_id will create a fresh session row.
-    """
-    # delete chat history
-    delete_chat_messages(db, session_id)
-
-    # mark session ended (soft logout for this token)
-    db.execute(
-        text("UPDATE sessions SET ended_at = :ts WHERE token = :t AND ended_at IS NULL"),
-        {"ts": now_iso(), "t": session_id}
-    )
-    db.commit()
-
-    return {"ok": True, "session_id": session_id, "reset": True}
-
 
 @app.post("/player-pool/search", response_model=List[PlayerPoolSearchRow])
 def player_pool_search(

@@ -166,19 +166,6 @@ class IAPActivateIn(BaseModel):
     receipt: Optional[str] = None
 
 # ---- Chat models (existing) ----
-class ChatIn(BaseModel):
-    request_id: Optional[str] = Field(default=None, min_length=1, max_length=128)
-    message: str
-    session_id: Optional[str] = "default"
-    strategy: Optional[str] = None
-    tutorial_mode: Optional[bool] = False
-
-class Query(BaseModel):
-    question: str
-    strategy: Optional[str] = None
-    session_id: str  # required for session tracking
-
-
 class PlayerPoolSearchIn(BaseModel):
     contractStatus: Optional[Literal["loan", "permanent"]] = None
     loanEndDate: Optional[str] = Field(default=None, pattern=r"^\d{4}-\d{2}-\d{2}$")

@@ -139,6 +139,15 @@ def review_analysis(value, evidence, llm, language='en', citations=None, contrac
     refs = deepcopy(citations) if isinstance(citations, dict) else {}
     flagged = {}
     context = _evidence(evidence)
+    def narrative_path(path):
+        # The model may point into the review request's narratives map.
+        if isinstance(path, str) and path not in paths and path.startswith('/narratives/'):
+            entry = path.removeprefix('/narratives/')
+            if entry.startswith('~1'):
+                return entry.replace('~1', '/').replace('~0', '~')
+            return '/' + entry.lstrip('/')
+        return path
+
     def valid_refs(items, path):
         if not isinstance(items, list) or not items or any(not isinstance(i, str) or i not in registry for i in items):
             return False
@@ -179,13 +188,16 @@ def review_analysis(value, evidence, llm, language='en', citations=None, contrac
         ]))
         reviewed = isinstance(response.get('issues'), list)
         for path, selected in _citation_map(response.get('evidence_metrics')).items():
+            path = narrative_path(path)
             if path in paths and valid_refs(selected, path):
                 refs[path] = selected
                 if flagged.get(path) == ['Supply valid evidence IDs for this narrative.']:
                     flagged.pop(path)
         for issue in response.get('issues') or []:
-            if isinstance(issue, dict) and isinstance(issue.get('path'), str) and issue['path'] in paths and isinstance(issue.get('reason'), str):
-                flagged.setdefault(issue['path'], []).append(issue['reason'])
+            if isinstance(issue, dict) and isinstance(issue.get('path'), str) and isinstance(issue.get('reason'), str):
+                path = narrative_path(issue['path'])
+                if path in paths:
+                    flagged.setdefault(path, []).append(issue['reason'])
     except Exception as exc:
         print(f'[analysis_quality] event=review_unavailable error_type={type(exc).__name__}', flush=True)
     if flagged:
@@ -202,7 +214,7 @@ def review_analysis(value, evidence, llm, language='en', citations=None, contrac
             for item in corrections:
                 if not isinstance(item, dict):
                     continue
-                path, text = item.get('path'), item.get('text')
+                path, text = narrative_path(item.get('path')), item.get('text')
                 selected = item.get('evidence_metrics', item.get('source_ids'))
                 if isinstance(selected, list) and len(selected) == 1 and isinstance(selected[0], list):
                     selected = selected[0]

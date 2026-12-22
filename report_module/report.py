@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from api_module.chat_model import LUNA_6, create_chat_model
 from report_module.terminology import FOOTBALL_TERMINOLOGY_GUIDANCE
 
 from player_pool_module.utilities import player_name_pattern
@@ -16,7 +17,6 @@ from typing import Any, Dict, List, Optional, Tuple
 from dotenv import load_dotenv
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_openai import ChatOpenAI
 from sqlalchemy import text
 
 from constants_module.constants import ROLE_LONG_TO_SHORT, ROLE_SHORT_TO_LONG
@@ -30,8 +30,8 @@ LAZY_SCOUT_REPORT_VERSION = 18
 
 load_dotenv()
 
-CHAT_LLM = ChatOpenAI(
-    model=os.getenv("OPENAI_REPORT_MODEL", "gpt-5.6-luna"),
+CHAT_LLM = create_chat_model(
+    model=os.getenv("OPENAI_REPORT_MODEL", LUNA_6),
     api_key=os.environ["OPENAI_API_KEY"],
     temperature=0.3,
 )
@@ -666,6 +666,7 @@ def complete_report_section(foundation: Dict[str, Any], section: str, lang: str,
     docs = list(content_json.get("metrics_docs") or [])
     heading, rules = LAZY_NARRATIVE_SECTIONS[section]
     texts = dict(content_json.get("narrative_sections") or {})
+    numerical_prose = re.compile(r"\d|%|\b(?:yüzde|percent|per cent)\b", re.I)
     retained_bullets = []
     retained_role_bullets = {}
     if section == 'role_usage':
@@ -693,23 +694,36 @@ def complete_report_section(foundation: Dict[str, Any], section: str, lang: str,
         if access_tier == 'paid':
             retained_bullets = [
                 line.strip() for line in (texts.get(section) or "").splitlines()
-                if line.strip().startswith("- ")
+                if line.strip().startswith("- ") and not numerical_prose.search(line)
             ][:1]
         expected_bullets = 1 if access_tier == 'free' else 2 - len(retained_bullets)
         rules = rules.format(count=expected_bullets)
         if retained_bullets:
             rules += f" Write only new topics distinct from this existing point: {retained_bullets[0]}"
-    raw_section_text = (section_report_chain.invoke({
+    if section in ("strengths", "weaknesses"):
+        rules += " Do not quote statistics, percentages or counts. Describe the observed tendency in words. Never assume pressure or a specific match situation was measured."
+    request = {
         "input_text": _build_llm_input(player_card, docs),
         "lang": lang,
         "heading": heading,
         "rules": rules,
-    }) or "").strip()
-    bullet_lines = [line.strip() for line in raw_section_text.splitlines() if line.strip().startswith("-")]
+    }
+    qualitative_only = section in ("strengths", "weaknesses")
+    for attempt in range(2):
+        raw_section_text = (section_report_chain.invoke(request) or "").strip()
+        bullet_lines = [line.strip() for line in raw_section_text.splitlines() if line.strip().startswith("- ")]
+        quoted_number = qualitative_only and numerical_prose.search("\n".join(bullet_lines))
+        if len(bullet_lines) == expected_bullets and not quoted_number:
+            break
+        request["rules"] = rules + f" Return exactly {expected_bullets} lines beginning with '- ' after the header."
+        if qualitative_only:
+            request["rules"] += " Use no digits, percentage signs, or numerical facts written out in words."
     if retained_role_bullets and len(bullet_lines) != expected_bullets:
         return _complete_full_role_section(content_json, section, lang, access_tier)
     if len(bullet_lines) != expected_bullets:
         raise ValueError(f"Narrative section must contain exactly {expected_bullets} bullets: {section}")
+    if quoted_number:
+        raise ValueError(f"Narrative section contains numerical evidence in prose: {section}")
     if section == "weaknesses":
         normalized_output = raw_section_text.casefold()
         placeholder_phrases = (

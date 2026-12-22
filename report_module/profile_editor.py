@@ -1,4 +1,5 @@
 """One joint review, one targeted repair; failed repairs retain original prose."""
+from api_module.chat_model import LUNA_6, create_chat_model
 import json
 import os
 import re
@@ -51,10 +52,9 @@ def review_team_profiles(profiles: dict, lang: str, *, editable_sections=None, t
     model = None
     if targets and os.getenv("OPENAI_API_KEY"):
         try:
-            from langchain_openai import ChatOpenAI
 
-            model = ChatOpenAI(
-                model=os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", "gpt-5.6-luna")),
+            model = create_chat_model(
+                model=os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", LUNA_6)),
                 api_key=os.environ["OPENAI_API_KEY"], temperature=0.2,
             )
             review = _decode(model.invoke([

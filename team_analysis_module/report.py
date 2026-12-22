@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from api_module.chat_model import LUNA_6, create_chat_model
 from .tactical_styles import bind_selected_styles, select_team_styles
 
 from report_module.penalty_xg import PENALTY_XG, penalty_xg_sample, penalty_xg_average
@@ -441,14 +442,13 @@ def _build_scoutwise_perspective(report: dict[str, Any], lang: str) -> list[str]
     if not os.getenv("OPENAI_API_KEY"):
         return fallback
     try:
-        from langchain_openai import ChatOpenAI
 
         model = os.getenv(
             "OPENAI_MATCH_REPORT_MODEL",
-            os.getenv("OPENAI_REPORT_MODEL", "gpt-5.6-luna"),
+            os.getenv("OPENAI_REPORT_MODEL", LUNA_6),
         )
         language = "Turkish" if lang == "tr" else "English"
-        response = ChatOpenAI(
+        response = create_chat_model(
             model=model,
             api_key=os.environ["OPENAI_API_KEY"],
             temperature=0.25,
@@ -529,14 +529,13 @@ def _build_regional_play_perspective(report: dict[str, Any], lang: str) -> str:
     if not rows or not os.getenv("OPENAI_API_KEY"):
         return fallback
     try:
-        from langchain_openai import ChatOpenAI
 
         model = os.getenv(
             "OPENAI_MATCH_REPORT_MODEL",
-            os.getenv("OPENAI_REPORT_MODEL", "gpt-5.6-luna"),
+            os.getenv("OPENAI_REPORT_MODEL", LUNA_6),
         )
         language = "Turkish" if lang == "tr" else "English"
-        response = ChatOpenAI(
+        response = create_chat_model(
             model=model,
             api_key=os.environ["OPENAI_API_KEY"],
             temperature=0.2,
@@ -593,14 +592,13 @@ def _build_team_analysis_perspectives(
 
 
     try:
-        from langchain_openai import ChatOpenAI
 
         model = os.getenv(
             "OPENAI_MATCH_REPORT_MODEL",
-            os.getenv("OPENAI_REPORT_MODEL", "gpt-5.6-luna"),
+            os.getenv("OPENAI_REPORT_MODEL", LUNA_6),
         )
         language = "Turkish" if lang == "tr" else "English"
-        response = ChatOpenAI(
+        response = create_chat_model(
             model=model,
             api_key=os.environ["OPENAI_API_KEY"],
             temperature=0.2,
@@ -634,14 +632,13 @@ def _build_team_analysis_perspectives(
         logger.warning("%s", f"[enterprise_match_report] event=team_perspective_fallback error={exc}")
         return fallback
     try:
-        from langchain_openai import ChatOpenAI
 
         model = os.getenv(
             "OPENAI_MATCH_REPORT_MODEL",
-            os.getenv("OPENAI_REPORT_MODEL", "gpt-5.6-luna"),
+            os.getenv("OPENAI_REPORT_MODEL", LUNA_6),
         )
         language = "Turkish" if lang == "tr" else "English"
-        response = ChatOpenAI(
+        response = create_chat_model(
             model=model,
             api_key=os.environ["OPENAI_API_KEY"],
             temperature=0.2,
@@ -857,11 +854,10 @@ def _build_player_analysis_perspectives(
     if not any(selected.values()) or not os.getenv("OPENAI_API_KEY"):
         return selected
     try:
-        from langchain_openai import ChatOpenAI
 
-        model = os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", "gpt-5.6-luna"))
+        model = os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", LUNA_6))
         language = "Turkish" if lang == "tr" else "English"
-        response = ChatOpenAI(model=model, api_key=os.environ["OPENAI_API_KEY"], temperature=0.2).invoke([
+        response = create_chat_model(model=model, api_key=os.environ["OPENAI_API_KEY"], temperature=0.2).invoke([
             (
                 "system",
                 "You are ScoutWise Enterprise's senior player-performance analyst. Return only valid JSON keyed by the supplied team IDs. Each value must preserve the supplied three-player order and contain exactly player_id and text. Write one focused, evidence-led interpretation of 45-65 words per player in the requested language, considering the player's position. Write every numerical value with digits, never words: use forms such as 3 fouls, 4 duels, 70 minutes, 12 of 14 passes, and 42%. In Turkish put the percent sign before the number, for example %42. The supplied metrics and authoritative_output object are the only factual source. Goals and assists must match authoritative_output exactly; never infer a personal total from a team-goal sequence, an event order, or any other field. Begin naturally with the player's name and the central meaning of the performance; never open with formulaic constructions such as 'a centre-back who played 71 minutes', 'playing 90 minutes as a midfielder', or their equivalents. Minutes and position may appear later only when analytically useful. For selection_type=featured, write an exclusively positive assessment: emphasize the player's highest and most influential metric values, scoring or creative output, efficiency, rating, position-specific strengths, and positive match impact. Do not include any negative sentence, limitation, weakness, loss, error, missed chance, low efficiency, adverse contrast, or a transition such as 'however'. For selection_type=development, write an exclusively weakness-focused diagnosis. Start with the central deficiency; prioritize supplied development_evidence.priority_errors_and_discipline, then low efficiency percentages and low position-relevant output. Discuss concrete negatives such as cards, penalties conceded, fouls, errors, possession losses, duels or aerial duels lost, missed chances, inaccurate actions, and weak conversion. Do not praise, soften, balance, or acknowledge any strength or positive evidence. Never cite a successful action or favorable ratio in a development assessment, even if it is supplied in the data; include a metric only when it directly demonstrates a weakness. Never mention leadership, captaincy, experience, security, successful passes, successful clearances, successful interceptions, successful tackles, high volume, good contribution, resilience, or use transitions such as 'however', 'although', 'despite', 'while', 'but', 'yine de', 'ancak', 'buna karşın', or 'rağmen'. Do not turn mere minutes played, captaincy, or involvement volume into a positive statement. In Turkish use natural football terminology: write 'ikili mücadele', never the untranslated word 'duel'. Select only supported weaknesses and explain why they matter for the player's position. Combine rating, minutes, role, events, volume and efficiency where they support the assigned selection type. Never cite any zero-valued metric, including goals or assists in authoritative_output. Never invent actions, tactics, causation, or metrics. Use clear sentences with no headings, markdown, bullets, recommendations, or raw category names." + FOOTBALL_TERMINOLOGY_GUIDANCE,
@@ -973,11 +969,10 @@ def _build_team_deep_analyses(report: dict[str, Any], lang: str) -> dict[str, li
     if not teams or not os.getenv("OPENAI_API_KEY"):
         return fallback
     try:
-        from langchain_openai import ChatOpenAI
 
-        model = os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", "gpt-5.6-luna"))
+        model = os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", LUNA_6))
         language = "Turkish" if lang == "tr" else "English"
-        response = ChatOpenAI(model=model, api_key=os.environ["OPENAI_API_KEY"], temperature=0.25).invoke([
+        response = create_chat_model(model=model, api_key=os.environ["OPENAI_API_KEY"], temperature=0.25).invoke([
             (
                 "system",
                 "You are ScoutWise Enterprise's senior team-performance analyst, not a match-timeline narrator. Return only valid JSON keyed by the supplied team IDs. Each team value must be an array of exactly five objects with exactly header, text, and tone. tone must be exactly positive, negative, or neutral. Assign positive when the central conclusion is a strength, successful effect, superiority, or effective response; negative when it is a weakness, inefficiency, vulnerability, deterioration, or failed conversion; neutral when it is genuinely balanced or mixed. Classify the central conclusion, not isolated sentences. Select five distinct, dynamic headers from the evidence; never reuse a fixed template or generic headings such as 'General Analysis'. Each 2-5 word header must name a football characteristic or structural insight, not an event, score, minute, formation number, or chronological phase. Formations may appear factually only inside the text. Keep every text within 40-60 words, but make it analytically dense rather than superficial. Every bullet must follow this reasoning chain: connect at least two relevant pieces of evidence, identify the recurring team characteristic or mechanism they indicate, then explain its practical implication for control, progression, chance quality, defensive security, or adaptability. Prefer relationships such as volume versus efficiency, possession versus penetration, shot volume versus shot quality, pass security versus chance creation, duel output versus defensive exposure, and first-half versus second-half stability. Compare the team with its opponent where that sharpens the diagnosis. Across the five bullets, cover: structure and player relationships; ball progression and control; chance creation and finishing profile; defensive behaviour and discipline; adaptability or the structural effect of substitutions. Do not retell goals, cards, substitutions, or score changes as a story. Events, timing, score flow, and pressure may be used only as supporting evidence for a broader team characteristic, never as the subject of a bullet. Enforce exact numerical logic: an unchanged value is stable, never an increase or decrease; only call a value higher or lower after checking both numbers; identify clearly whether a comparison is between teams, halves, totals, or subsets; never compare unrelated metrics. Never write a self-correction, contradiction, fragment, or construction equivalent to 'three to two, not...' inside the final text. If evidence is ambiguous, omit that comparison instead of repairing it in prose. Do not claim that a late substitute merely added freshness, that a change had limited impact, or that a team reacted well solely because of its timing or the final score; demonstrate any substitution effect through supplied position, metric, event, or pressure evidence. For Turkish, use natural professional football terminology: say 'oyuncu değişiklikleri' or contextually 'kadro hamleleri', never 'personel değişimleri'; use 'ikinci yarı', 'şut denemesi', 'ceza sahası', 'topla ilerleme', 'üretkenlik', and 'bitiricilik' naturally, and avoid literal translations or corporate vocabulary. Formation fields establish only a player's line and slot, not a specific tactical role. Never infer unsupported roles, causation, attack direction, pressing scheme, build-up pattern, or tactical intent. Do not invent data. Do not use markdown, bullet characters, recommendations, or raw pressure numbers."
@@ -1090,9 +1085,8 @@ def _build_report_overview_summary(report: dict[str, Any], lang: str) -> list[di
     if not os.getenv("OPENAI_API_KEY"):
         return fallback
     try:
-        from langchain_openai import ChatOpenAI
 
-        model = os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", "gpt-5.6-luna"))
+        model = os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", LUNA_6))
         language = "Turkish" if lang == "tr" else "English"
         section_count = len(categories)
         section_order = ", ".join(categories_en)
@@ -1111,7 +1105,7 @@ def _build_report_overview_summary(report: dict[str, Any], lang: str) -> list[di
             if not has_territory
             else ""
         )
-        response = ChatOpenAI(model=model, api_key=os.environ["OPENAI_API_KEY"], temperature=0.2).invoke([
+        response = create_chat_model(model=model, api_key=os.environ["OPENAI_API_KEY"], temperature=0.2).invoke([
             (
                 "system",
                 f"You are ScoutWise Enterprise's lead football-report editor. Return only a valid JSON array of exactly {section_count} objects, in this exact report-section order: {section_order}. Translate category names naturally into the requested language. Every object must contain exactly category, summary, and sub_bullets. Keep exactly these sections and be highly concise. summary must be a cohesive, evidence-led synthesis of 20-30 words containing only the section's decisive interpretation. Every sub-bullet object must contain exactly label and text, with text limited to 10-18 words. Apply these counts strictly: Match Card, Timeline, and Regional Play Distribution have zero sub-bullets; {momentum_instruction}Team Comparison, Team Analysis, and Player Analysis have exactly two. For Team Comparison and Team Analysis, create one sub-bullet per team and use that team's exact name as the label. For Player Analysis, select exactly one interpreted player from each team and use the player's full name as the label; never select two players from the same team. Integrate and compress the supplied existing ScoutWise interpretations; do not contradict them or introduce a new tactical claim. State only supported interpretations and what the evidence positively indicates. Never add defensive capability caveats such as 'does not prove', 'cannot determine', 'cannot establish', 'alone is insufficient', 'the data does not show', or their equivalents. In Regional Play Distribution especially, describe the supported spatial pattern, channel use, central versus wide concentration, and proximity to dangerous end areas without explaining what cannot be inferred. Preserve distinctions between observation, correlation, and causation through careful affirmative wording, not disclaimer sentences. Never invent data, attack direction, roles, or events.{pressure_guard}{territory_guard} Avoid repeating the same fact across sections. Use polished, direct football-analysis language without markdown, bullet characters, recommendations, or generic filler." + FOOTBALL_TERMINOLOGY_GUIDANCE,
@@ -1406,7 +1400,7 @@ def generate_match_report(fixture_id: int, lang: str = "en", build_narratives: b
         report["overview_summary"] = _build_report_overview_summary(report, lang)
     report["analysis_model"] = os.getenv(
         "OPENAI_MATCH_REPORT_MODEL",
-        os.getenv("OPENAI_REPORT_MODEL", "gpt-5.6-luna"),
+        os.getenv("OPENAI_REPORT_MODEL", LUNA_6),
     )
     return normalize_report_metrics(report)
 
@@ -1491,10 +1485,9 @@ def build_team_report_metrics(
     if not available or not os.getenv("OPENAI_API_KEY"):
         return aggregate, fallback
     try:
-        from langchain_openai import ChatOpenAI
         language = "Turkish" if lang == "tr" else "English"
-        response = ChatOpenAI(
-            model=os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", "gpt-5.6-luna")),
+        response = create_chat_model(
+            model=os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", LUNA_6)),
             api_key=os.environ["OPENAI_API_KEY"], temperature=0.2,
         ).invoke([
             ("system", "You are ScoutWise Enterprise's senior football team analyst. Return only one valid JSON object whose top-level keys MUST be copied character-for-character from REQUIRED_JSON_KEYS. Never translate, rename, title-case or omit those machine keys. Translate metric concepts only inside each string value. For every required key, write one evidence-led interpretation of 50-75 words in the requested language. Analyse only the named team across the selected matches; never compare it with opponents. The output must prioritise football conclusions, not recite the data: use at most two short numerical facts as evidence, then immediately explain what their relationship indicates about efficiency, consistency, risk, control, or recurring performance structure. Never state both the total and per-match version of the same metric; choose whichever is more informative. Do not enumerate metrics, repeat card values, report coverage counts, or walk through match-by-match ranges unless that variation directly supports the main conclusion. When the language is Turkish, every football term inside the values must be natural Turkish; the required JSON keys are the sole exception because they are machine identifiers and are not displayed. Use 2-3 cohesive sentences, with the evidence brief and the interpretation dominant. Never invent causation, tactical intent, external benchmarks, opponent comparisons, or unavailable facts. Do not use markdown or headings." + FOOTBALL_TERMINOLOGY_GUIDANCE),
@@ -1702,10 +1695,9 @@ def build_team_report_player_perspectives(
         "aggregated_selected_match_metrics": nonzero_evidence(player["metrics"]),
     } for player, selection in chosen]
     try:
-        from langchain_openai import ChatOpenAI
         language = "Turkish" if lang == "tr" else "English"
-        response = ChatOpenAI(
-            model=os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", "gpt-5.6-luna")),
+        response = create_chat_model(
+            model=os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", LUNA_6)),
             api_key=os.environ["OPENAI_API_KEY"], temperature=0.2,
         ).invoke([
             ("system", "You are ScoutWise Enterprise's senior player-performance analyst. Return only a valid JSON object keyed by player_id. Each value must be a 20-30 word interpretation in the requested language. Use the same methodology throughout. For featured players, write an exclusively positive, evidence-led assessment emphasizing the strongest position-relevant aggregated metrics and their football meaning; never mention a weakness. For development players, write an exclusively weakness-focused diagnosis using low efficiency, errors, discipline, lost actions, missed chances, or low position-relevant output; never praise or soften. Never cite zero-valued metrics. Use only supplied evidence, lead with the conclusion, keep numerical facts brief, and prioritise interpretation over listing. Translate all metric concepts naturally; in Turkish never use English metric names and write percentages as %42. Never invent tactics, causation, benchmarks, or recommendations. No markdown or headings." + FOOTBALL_TERMINOLOGY_GUIDANCE),
@@ -1765,10 +1757,9 @@ def build_team_report_momentum_perspectives(
 
 
     try:
-        from langchain_openai import ChatOpenAI
         language = "Turkish" if lang == "tr" else "English"
-        response = ChatOpenAI(
-            model=os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", "gpt-5.6-luna")),
+        response = create_chat_model(
+            model=os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", LUNA_6)),
             api_key=os.environ["OPENAI_API_KEY"], temperature=0.2,
         ).invoke([
             ("system", "You are ScoutWise Enterprise's senior football momentum analyst. Return only valid JSON with exactly firstHalf and secondHalf. Write 45-65 words for each in the requested language. Analyse the named team's recurring pressure pattern across all selected matches, not a chronological retelling of every match. Identify the clearest repeated dominant and lost-control minute bands, changes after goals or substitutions when supported, and whether pressure was sustained or fragmented. Treat relationships as coincidence, never proven causation. Do not mention raw pressure-index values, red cards, unavailable tactics, recommendations, or opponent names. Keep facts brief and make the football inference dominant. In Turkish use natural terminology and no English metric names. No markdown or headings." + FOOTBALL_TERMINOLOGY_GUIDANCE),
@@ -2154,7 +2145,6 @@ def build_team_report_score_flow_profile(
     if not reports or not os.getenv("OPENAI_API_KEY"):
         return {"states": states, "perspectives": fallback}
     try:
-        from langchain_openai import ChatOpenAI
         narrative_states = [
             {
                 key: value for key, value in row.items()
@@ -2162,7 +2152,7 @@ def build_team_report_score_flow_profile(
             }
             for row in states
         ]
-        response = ChatOpenAI(model=os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", "gpt-5.6-luna")), api_key=os.environ["OPENAI_API_KEY"], temperature=.2).invoke([
+        response = create_chat_model(model=os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", LUNA_6)), api_key=os.environ["OPENAI_API_KEY"], temperature=.2).invoke([
             ("system", "You are ScoutWise Enterprise's senior game-state analyst. Return only valid JSON with exactly level, ahead and behind. Write one concise 30-35 word professional interpretation for each state in the requested language. Fields with a zero value have been deliberately omitted from the evidence. NEVER mention, infer, enumerate or paraphrase any zero or absent event: do not write '0 times', 'none', 'did not occur', 'no comeback', 'without a win', 'bulunmadı', 'gerçekleşmedi', 'ulaşmadı' or equivalents. Discuss only transitions and outcomes that actually occurred. Compare the meaningful time share, spell length, goals and non-zero transitions. For behind, discuss comeback wins only when finalWins is present. For level, interpret only the supplied moves ahead, falls behind or level finishes. For ahead, interpret only supplied final outcomes. Lead with a team-specific conclusion about score control, initiative or response capacity. Use at most TWO numerical facts in the entire paragraph and make the football inference dominant; never enumerate the evidence or give a statistical recap. Never define states, mention total match count, invent tactics or causation, give recommendations, or explain missing/irrelevant data. No markdown." + FOOTBALL_TERMINOLOGY_GUIDANCE),
             ("human", f"Language: {'Turkish' if lang == 'tr' else 'English'}\nTeam: {team_name}\nNon-zero score-state evidence only: {json.dumps(narrative_states, ensure_ascii=False)}"),
         ])
@@ -2238,9 +2228,8 @@ def build_team_report_overview(
     if not reports or not os.getenv("OPENAI_API_KEY"):
         return fallback
     try:
-        from langchain_openai import ChatOpenAI
         keys = list(section_titles)
-        response = ChatOpenAI(model=os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", "gpt-5.6-luna")), api_key=os.environ["OPENAI_API_KEY"], temperature=.2).invoke([
+        response = create_chat_model(model=os.getenv("OPENAI_MATCH_REPORT_MODEL", os.getenv("OPENAI_REPORT_MODEL", LUNA_6)), api_key=os.environ["OPENAI_API_KEY"], temperature=.2).invoke([
             ("system", "You are ScoutWise Enterprise's lead team-report editor. Return only one valid JSON object whose top-level keys exactly match REQUIRED_KEYS. Each value must contain exactly summary and subBullets. summary must be a polished 20-32 word synthesis of that report page's decisive football conclusion, not a description of what the page contains. subBullets must be an array of zero to two objects with exactly label and text; label is a concise 2-4 word insight name and text is an 8-16 word supporting conclusion. Synthesize the supplied existing evidence and ScoutWise interpretations without contradicting them. In particular, Strengths and Weaknesses must remain mutually consistent: never present the same metric relationship as both an advantage and a vulnerability. Cover the team's identity across every section, prioritize inference over facts, and avoid repeating the same conclusion across pages. Team Card may be factual. Form & Results summarizes outcome pattern; Squad Profile & Tactics summarizes usage and formation evidence; Momentum summarizes first/second-half pressure; Score Flow summarizes level/ahead/behind control; Regional summarizes recurring spatial character; Attack and Defense summarize their strongest identity findings; Strengths synthesizes the three most repeatable positive qualities; Weaknesses synthesizes the three most important recurring vulnerabilities; Player Data summarizes standout/development patterns without listing players unnecessarily; Team Data summarizes the broad statistical identity. Never mention missing data, fallback, API, match count, raw internal keys, unavailable evidence, recommendations or limitations. Do not invent tactics, causation or benchmarks. When the requested language is Turkish, use only natural Turkish football terminology except proper names and established metric abbreviations; never use foreign adjectives such as 'consequential'. No markdown." + FOOTBALL_TERMINOLOGY_GUIDANCE),
             ("human", f"Language: {'Turkish' if lang == 'tr' else 'English'}\nTeam: {team_name}\nREQUIRED_KEYS: {json.dumps(keys)}\nSection titles: {json.dumps(section_titles, ensure_ascii=False)}\nExisting report evidence: {json.dumps(evidence, ensure_ascii=False, default=str)}"),
         ])
